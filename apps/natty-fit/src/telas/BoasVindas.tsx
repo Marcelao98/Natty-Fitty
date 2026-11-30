@@ -4,12 +4,14 @@ import { useDados } from '../estado.tsx';
 import { ImportarCSV } from '../componentes/ImportarCSV.tsx';
 import { CamposMetas, converter, metasValidas, valoresIniciais, type ValoresMetas } from '../componentes/CamposMetas.tsx';
 import { Texto } from '../componentes/Chat.tsx';
+import { emTauri } from '../cerebro.ts';
 
-type Passo = 'inicio' | 'importar' | 'zero' | 'perfil' | 'metas';
+type Passo = 'inicio' | 'importar' | 'zero' | 'perfil' | 'metas' | 'ia';
 const TRATAMENTOS = ['mestre', 'mestra', 'chefe', 'comandante', 'capitã', 'capitão'];
 
 export function BoasVindas() {
-  const { armazem, perfil, resumo, recarregar, salvarPerfil, aviso } = useDados();
+  const { armazem, perfil, resumo, recarregar, salvarPerfil, aviso, ligarIa, ia } = useDados();
+  const [pularMetas, setPularMetas] = useState(false);
   const [passo, setPasso] = useState<Passo>('inicio');
   const [peso, setPeso] = useState('');
   const [trat, setTrat] = useState(perfil.tratamento);
@@ -43,6 +45,7 @@ export function BoasVindas() {
     zero: 'Começar do zero também é um bom começo. Qual é o seu peso hoje? Pode ser aproximado.',
     perfil: 'Como prefere que eu te chame? E, se quiser, me conte sexo e altura. Uso isso só pra manter as metas seguras.',
     metas: aplicar('Agora a meta, {t}. Eu não aceito metas extremas: prefiro um ritmo que dure.', t),
+    ia: aplicar('Última coisa, {t}. Posso usar a IA que já existe neste computador (Claude Code, Codex ou OpenCode) para entender frases livres, como "o almoço foi um PF com arroz e bife". As calorias continuam vindo da tabela TACO, nunca da IA. Se uma IA atingir o limite, eu troco sozinha.', t),
   };
 
   let corpo: ReactNode;
@@ -75,17 +78,25 @@ export function BoasVindas() {
       <div className="acoes-l"><button className="btn pri" onClick={() => setPasso('metas')}>Continuar</button></div>
     </div>
   );
+  else if (passo === 'ia') corpo = (
+    <div className="opcoes">
+      <button className="opcao" disabled={ia.ligando} onClick={async () => { await ligarIa(); await concluir(pularMetas); }}>
+        <span className="opcao-i">✦</span><b>{ia.ligando ? 'Ligando…' : 'Ligar a IA'}</b><span>Recomendado. Dá para desligar em Ajustes.</span>
+      </button>
+      <button className="opcao fraca" onClick={() => void concluir(pularMetas)}><span className="opcao-i">◌</span><b>Agora não</b><span>Uso só as frases simples</span></button>
+    </div>
+  );
   else corpo = (
     <div>
       <CamposMetas v={metas} set={setMetas} sexo={sexo} alturaCm={lerNumero(altura) ?? undefined} />
       <div className="acoes-l">
-        <button className="btn fantasma" onClick={() => void concluir(true)}>Definir depois</button>
-        <button className="btn pri" disabled={!metasValidas(metas, { pesoAtual: resumo.mediaAtual, alturaCm: lerNumero(altura) ?? undefined, sexo }) || !metas.metaPeso} onClick={() => void concluir()}>Pronto</button>
+        <button className="btn fantasma" onClick={() => { if (emTauri()) { setPularMetas(true); setPasso('ia'); } else void concluir(true); }}>Definir depois</button>
+        <button className="btn pri" disabled={!metasValidas(metas, { pesoAtual: resumo.mediaAtual, alturaCm: lerNumero(altura) ?? undefined, sexo }) || !metas.metaPeso} onClick={() => { if (emTauri()) setPasso('ia'); else void concluir(); }}>Pronto</button>
       </div>
     </div>
   );
 
-  const passos: Passo[] = ['inicio', passo === 'zero' ? 'zero' : 'importar', 'perfil', 'metas'];
+  const passos: Passo[] = ['inicio', passo === 'zero' ? 'zero' : 'importar', 'perfil', 'metas', ...(emTauri() ? ['ia' as Passo] : [])];
   return (
     <div className="boas">
       <div className="boas-arte"><div className="halo" /><img src="/natty-fit.webp" alt="Natty" /></div>

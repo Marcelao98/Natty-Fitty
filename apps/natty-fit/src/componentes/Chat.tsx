@@ -61,7 +61,7 @@ export function Chat({ aberto, fechar, pendente }: { aberto: boolean; fechar: ()
     <div className={'chat' + (aberto ? ' on' : '')} role="dialog" aria-label="Chat com a Natty">
       <div className="chat-h">
         <div className="avatar" />
-        <div><b>Natty</b><div className="chat-s">● online · {perfil.cerebro?.ativo ? 'cérebro via Benjamim' : 'modo regras'}</div></div>
+        <div><b>Natty</b><div className="chat-s">● online · {perfil.cerebro?.ativo ? 'IA ligada' : 'modo básico'}</div></div>
         <button className="ic pequeno" onClick={fechar} aria-label="Fechar">✕</button>
       </div>
       <div className="chat-log" ref={log}>

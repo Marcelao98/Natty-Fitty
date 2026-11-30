@@ -371,3 +371,14 @@ tbody tr:hover { background: rgba(255, 255, 255, .025); }
   .chat { width: calc(100vw - 32px); }
   .doca { right: 16px; bottom: 16px; }
 }
+
+/* ============ IA ============ */
+.chave { flex: none; width: 52px; height: 30px; border-radius: 999px; border: 1px solid var(--borda); background: var(--sup2); position: relative; transition: .2s; }
+.chave i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--txt3); transition: .2s; }
+.chave.on { background: rgba(var(--c1-rgb), .25); border-color: var(--c1); }
+.chave.on i { left: 25px; background: var(--c1); box-shadow: 0 0 12px rgba(var(--c1-rgb), .6); }
+.cerebro-ag.off { opacity: .5; }
+.bolinha { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.b-ok { background: var(--bom); box-shadow: 0 0 8px var(--bom); } .b-alerta { background: #F2C46B; } .b-off { background: var(--txt3); } .b-neutro { background: var(--c2); opacity: .6; }
+.dica-ag { font-size: 11.5px; color: var(--txt3); line-height: 1.4; }
+.avancado { margin-top: 14px; } .avancado summary { cursor: pointer; font-size: 12.5px; color: var(--txt3); }

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { hoje, resumo, type Perfil, type Registro, type Resumo } from '@natty-fit/core';
 import { ArmazemLocal, salvarArquivo } from './plataforma.ts';
+import { desligarIa, emTauri, ligarIa, type StatusIa } from './cerebro.ts';
 
 interface Estado {
   armazem: ArmazemLocal;
@@ -13,6 +14,10 @@ interface Estado {
   backup: () => Promise<void>;
   aviso: (txt: string) => void;
   avisoAtual: string | null;
+  /** IA (Benjamim embutido, só no app de desktop) */
+  ia: { status: StatusIa | null; ligando: boolean };
+  ligarIa: () => Promise<void>;
+  desligarIa: () => Promise<void>;
 }
 
 const Ctx = createContext<Estado | null>(null);
@@ -49,9 +54,41 @@ export function ProvedorDados({ children }: { children: ReactNode }) {
     aviso(`◆ Backup guardado · ${p.registros.length} dias`);
   }, [aviso]);
 
+  const [ia, setIa] = useState<{ status: StatusIa | null; ligando: boolean }>({ status: null, ligando: false });
+  const ligar = useCallback(async () => {
+    if (!emTauri()) return;
+    setIa(x => ({ ...x, ligando: true }));
+    try {
+      const atualP = await armazem.lerPerfil();
+      const { status, config } = await ligarIa(atualP.cerebro?.fila);
+      setIa({ status, ligando: false });
+      await armazem.salvarPerfil({ ...atualP, cerebro: config ?? { ...(atualP.cerebro ?? { url: '', token: '', pasta: '', fila: [] }), ativo: false } });
+      await recarregar();
+      if (!status.ok && status.erro) aviso(status.erro);
+    } catch (e) {
+      setIa({ status: null, ligando: false });
+      aviso(`Não consegui ligar a IA: ${(e as Error).message ?? e}`);
+    }
+  }, [aviso, recarregar]);
+  const desligar = useCallback(async () => {
+    await desligarIa();
+    const atualP = await armazem.lerPerfil();
+    if (atualP.cerebro) await armazem.salvarPerfil({ ...atualP, cerebro: { ...atualP.cerebro, ativo: false } });
+    setIa({ status: null, ligando: false });
+    await recarregar();
+  }, [recarregar]);
+  // Ao abrir o app de desktop: se a IA estava ligada, liga de novo (token novo a cada início).
+  const iniciou = useRef(false);
+  useEffect(() => {
+    if (!perfil || iniciou.current) return;
+    iniciou.current = true;
+    if (emTauri() && perfil.cerebro?.ativo) void ligar();
+  }, [perfil, ligar]);
+
   const res = useMemo(() => resumo(registros, perfil ?? {}), [registros, perfil]);
   const valor: Estado | null = perfil && {
     armazem, carregado: true, registros, perfil, resumo: res, recarregar, salvarPerfil, backup, aviso, avisoAtual,
+    ia, ligarIa: ligar, desligarIa: desligar,
   };
   if (!valor) return null;
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;

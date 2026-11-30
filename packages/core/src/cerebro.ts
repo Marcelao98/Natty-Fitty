@@ -139,11 +139,23 @@ export interface ResultadoFila { resposta: RespostaCerebro; cerebro: Cerebro; pu
  */
 export class FilaDeCerebros {
   private castigo = new Map<string, number>();
+  private erros = new Map<string, string>();
+  private respondeu = new Set<string>();
   cerebros: Cerebro[];
   private opcoes: { castigoMs?: number; agora?: () => number };
   constructor(cerebros: Cerebro[], opcoes: { castigoMs?: number; agora?: () => number } = {}) {
     this.cerebros = cerebros;
     this.opcoes = opcoes;
+  }
+
+  /** Situação de cada cérebro, para a tela de Ajustes. */
+  estado(): { id: string; nome: string; situacao: 'ok' | 'descansando' | 'nao_testado'; erro?: string; ate?: number }[] {
+    const agora = (this.opcoes.agora ?? Date.now)();
+    return this.cerebros.map(c => {
+      const ate = this.castigo.get(c.id) ?? 0;
+      if (ate > agora) return { id: c.id, nome: c.nome, situacao: 'descansando' as const, erro: this.erros.get(c.id), ate };
+      return { id: c.id, nome: c.nome, situacao: this.respondeu.has(c.id) ? 'ok' as const : 'nao_testado' as const };
+    });
   }
 
   disponiveis(): Cerebro[] {
@@ -157,11 +169,12 @@ export class FilaDeCerebros {
     for (const c of candidatos) {
       try {
         const resposta = lerResposta(await c.pensar(prompt, sinal), hoje);
-        this.castigo.delete(c.id);
+        this.castigo.delete(c.id); this.erros.delete(c.id); this.respondeu.add(c.id);
         return { resposta, cerebro: c, pulados };
       } catch (e) {
         if (sinal?.aborted) throw e;
         this.castigo.set(c.id, (this.opcoes.agora ?? Date.now)() + (this.opcoes.castigoMs ?? 10 * 60_000));
+        this.erros.set(c.id, ((e as Error).message || String(e)).slice(0, 200));
         pulados.push({ cerebro: c, erro: (e as Error).message || String(e) });
       }
     }

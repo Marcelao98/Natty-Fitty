@@ -57,21 +57,22 @@ ela avisa em vez de calcular errado. Se a busca não tem certeza do item, ela pe
 
 Para regenerar a base a partir dos arquivos oficiais (em `data/fontes/`, fora do git): `node scripts/gerar-alimentos.mjs`.
 
-## Cérebro (IA): agnóstico de modelo, via Benjamim
+## IA da Natty: agnóstica de modelo, via Benjamim
 
-As regras entendem o básico sozinhas. Frases livres ("o rango de hoje foi um PF com arroz e bife") vão para um
-**cérebro**: um agente do [Benjamim](https://github.com/Marcelao98/Benjamim) (Claude Code, Codex, OpenCode…).
-O agente só traduz a frase em itens; as contas são do app. Há uma **fila de reserva**: se um agente estoura o limite
-ou cai, a Natty passa para o próximo; se todos falharem, volta às regras e avisa. Ela nunca para.
+As regras entendem o básico sozinhas. Frases livres ("o rango de hoje foi um PF com arroz e bife") vão para a
+**IA**: um agente de código que já esteja instalado no computador (Claude Code, Codex ou OpenCode), através do
+[Benjamim](https://github.com/Marcelao98/Benjamim). O agente só traduz a frase em itens; as contas são do app.
 
-1. Rode o Benjamim com um token fixo: `BENJAMIM_TOKEN=um-token-seu node packages/server/dist/cli.js dev` (na pasta dele).
-2. Em **Ajustes → Cérebro (IA)**: ligue, cole o token, clique em *preparar* (cria `~/.natty-fit/cerebro` com a
-   personalidade em `AGENTS.md`/`CLAUDE.md`), teste e ordene a fila.
-3. A pasta do cérebro precisa estar em `server.allowedRoots` do `agents.json` do Benjamim.
-4. No app de desktop instalado, a origem é `tauri://localhost`, e o Benjamim só aceita `localhost`/`127.0.0.1` por
-   padrão. Para usar o cérebro no app instalado, adicione em `server.allowedOrigins` do Benjamim:
-   `["http://localhost:*", "http://127.0.0.1:*", "tauri://localhost", "http://tauri.localhost"]`.
-   No navegador e em `pnpm app`, funciona sem mudar nada.
+**Para quem usa:** no app de desktop é um interruptor (nas boas-vindas ou em **Ajustes → IA da Natty**).
+A Natty liga o Benjamim embutido sozinha, com configuração e token próprios, só na pasta `~/.natty-fit`,
+e mostra quais agentes encontrou. Se um agente atinge o limite, ela passa para o próximo; se nenhum responder,
+volta às regras e avisa. Requisitos: Node.js 22+ e pelo menos um agente instalado e logado.
+
+Diagnóstico: `natty-fit --diagnostico-ia` mostra o que foi encontrado. Log em `~/.natty-fit/benjamim.log`.
+
+**Para quem desenvolve:** `pnpm app:build` embute o servidor do Benjamim (`scripts/embutir-benjamim.mjs`) a partir da
+última versão commitada de `../Benjamim` (ou do GitHub). No navegador (`pnpm dev`), use **Ajustes → Avançado** para
+apontar para um Benjamim rodando à mão.
 
 ## Estrutura
 
