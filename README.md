@@ -1,95 +1,184 @@
+<div align="center">
+
+<img src="arte/natty-fit.webp" alt="Natty, a robô assistente do Natty Fit" width="360" />
+
 # Natty Fit
 
-A Natty, robô assistente, cuidando do seu peso e das suas calorias. Você conversa com ela
-("peso 82,4", "comi 650 kcal arroz e frango"), e o painel mostra a média de 7 dias, a projeção
-até a meta, o gasto estimado e a sua constância.
+**Converse com a Natty, e ela cuida do seu peso e das suas calorias.**
 
-> A Natty acompanha números. Ela não é médica nem nutricionista e não aceita metas extremas.
+Você escreve do seu jeito, ela entende, calcula pela tabela oficial de alimentos e mostra a sua evolução.
 
-## Rodar
+![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-desktop-000000?logo=rust&logoColor=white)
+![Dados locais](https://img.shields.io/badge/dados-só_no_seu_aparelho-F2D58F)
+![Calorias](https://img.shields.io/badge/calorias-TACO_%2B_IBGE-9FDCF5)
 
-Requisitos: Node 22+ e pnpm 10.
+</div>
+
+---
+
+```text
+você   ▸ café foi 1 pão francês, 2 ovos e uma fatia de mussarela. almoço 130 g de arroz,
+         100 de carne e 60 de batata, jantar igual o almoço, e 2 laranjas :D
+
+natty  ▸ Registrado, mestre:
+         • Pão, trigo, francês: 50 g (1 × unidade) = 150 kcal
+         • Ovo, de galinha, inteiro, cozido: 90 g (2 × unidade) = 131 kcal
+         • Queijo, mozarela: 20 g (1 × fatia) = 66 kcal
+         Total: 347 kcal. Fonte: TACO 4ª ed. (NEPA/UNICAMP) · IBGE, POF 2008-2009
+         …
+         Hoje: 1.263 kcal de 2.000.
+```
+
+## ✦ O que ela faz
+
+| | |
+|---|---|
+| 💬 **Conversa de verdade** | "peso 74,5", "almocei um PF", "jantar foi igual o almoço", "apaga aquele lançamento repetido". Ela lê a mensagem inteira, e uma mensagem pode ter várias refeições. |
+| 🥗 **Calorias que não são inventadas** | Cada número vem da **TACO** (UNICAMP) e das medidas caseiras do **IBGE**, com a conta e a fonte na tela. A IA só traduz a frase em itens. |
+| 🤔 **Pergunta quando não sabe** | Faltou a quantidade? Ela sugere as medidas ("4 colheres de sopa, 1 concha…"). Ficou em dúvida sobre o alimento? Ela pergunta "é isso?". |
+| ✏️ **Corrige de verdade** | Ela vê o que já foi registrado no dia e consegue apagar o que estiver errado ou repetido. Também não diz "corrigi" sem ter corrigido. |
+| 📈 **Painel que explica** | Média de 7 dias, ritmo das últimas 4 semanas, projeção até a meta, gasto diário estimado, constância e um mapa dos dias registrados. |
+| 🔒 **Seus dados são seus** | Tudo fica no seu aparelho. Exporta e importa CSV e backup quando quiser. |
+| 🛟 **Segura** | Não aceita metas extremas, não age como médica e acolhe quando o assunto é culpa ou sofrimento (CVV 188). |
+
+## ✦ A Natty
+
+Uma robô anime que foi achada no lixo e aprende tudo junto com quem cuida dela. Agora ela está estudando
+educação física e nutrição básica. É educada, um pouco literal, fala pouco e certo, e de vez em quando
+tenta entender uma emoção humana. Personalidade completa em [`Natty-Fit-Personalidade.md`](Natty-Fit-Personalidade.md).
+
+## ✦ Como a IA funciona
+
+A Natty **não depende de um modelo específico**. Ela usa o agente de IA que você já tem instalado
+(**Claude Code**, **Codex** ou **OpenCode**) através do [Benjamim](https://github.com/Marcelao98/Benjamim),
+um gateway local de agentes que vem embutido no app.
+
+```mermaid
+flowchart LR
+    V([você]) -->|mensagem| N[núcleo da Natty<br/><sub>packages/core</sub>]
+    N -->|contexto + o que já foi<br/>registrado hoje| B[Benjamim<br/><sub>local, token próprio</sub>]
+    B --> C1[Claude Code]
+    B -.reserva.-> C2[Codex]
+    B -.reserva.-> C3[OpenCode]
+    C1 -->|JSON: fala + ações| N
+    N -->|itens| T[(TACO + IBGE)]
+    T -->|kcal e gramas| N
+    N -->|valida e grava| A[(seus dados<br/><sub>no aparelho</sub>)]
+    N -->|resposta com a conta e a fonte| V
+```
+
+O princípio: **o modelo decide, o código executa.**
+
+- A IA devolve só um JSON com a **fala** e as **ações** (`refeicao`, `peso`, `kcal`, `consultar`, `remover`).
+- O app **valida** cada ação, **calcula** pela tabela e **grava**. Calorias de comida nunca saem da IA.
+  Se ela tentar lançar um número que você não disse, o app recusa e avisa.
+- Se um agente falhar (limite de uso, sem login, offline), a fila passa para o próximo. Se nenhum
+  responder, a Natty volta às regras e avisa.
+- Comandos curtos e exatos ("peso 74,5", "1800 kcal") e os temas de segurança ficam com regras fixas,
+  que respondem na hora, sem IA.
+
+Ligar a IA é um interruptor nas boas-vindas ou em **Ajustes → IA da Natty**. Você escolhe o agente e o
+modelo direto no chat.
+
+## ✦ Instalar e rodar
+
+**Requisitos:** Node.js 22+, pnpm 10 e, para o app de desktop, Rust.
+Para a IA, pelo menos um agente instalado e logado (`claude`, `codex` ou `opencode`).
 
 ```sh
 pnpm install
-pnpm dev        # abre em http://127.0.0.1:1420
-pnpm test       # testes do núcleo
+pnpm dev          # versão web em http://127.0.0.1:1420
+pnpm test         # testes do núcleo
 ```
 
-### Como app de desktop (Tauri)
+### App de desktop (Tauri)
 
-Precisa de Rust (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`) e, no Fedora,
-`sudo dnf install webkit2gtk4.1-devel openssl-devel libappindicator-gtk3-devel librsvg2-devel`.
+<details>
+<summary>Dependências do sistema (Fedora)</summary>
 
 ```sh
-pnpm app          # abre a janela do app (modo dev)
-pnpm app:build    # gera o instalador (.rpm, .deb, AppImage)
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+sudo dnf install webkit2gtk4.1-devel openssl-devel libappindicator-gtk3-devel librsvg2-devel
+```
+</details>
+
+```sh
+pnpm app          # abre o app em modo dev
+pnpm app:build    # gera os instaladores (.rpm, .deb, AppImage)
 ```
 
-No primeiro uso, a Natty pergunta como você quer começar: **importar um CSV**, **começar do zero**
-ou **explorar com dados fictícios**. Depois ela pergunta o tratamento e as metas.
+No primeiro uso, a Natty pergunta como você quer começar: **importar um CSV**, **começar do zero** ou
+**explorar com dados de exemplo**. Depois ela pergunta como quer ser chamado e quais são as suas metas.
 
-### Formato do CSV
+<details>
+<summary><b>Diagnóstico da IA</b></summary>
 
-Uma linha por dia. As colunas são reconhecidas pelo nome (dá pra ajustar na tela de importação):
+```sh
+natty-fit --diagnostico-ia   # mostra Node, agentes encontrados e se o Benjamim subiu
+```
 
-| Coluna   | Nomes aceitos             | Exemplo                  |
-|----------|---------------------------|--------------------------|
-| Data     | data, date, dia           | 2026-06-09 ou 09/06/2026 |
-| Peso     | peso, weight, kg          | 82,4 ou 82.4             |
-| Calorias | calorias, kcal, calories  | 1900 (do dia inteiro)    |
-| Notas    | notas, nota, obs, notes   | texto livre              |
+Log em `~/.natty-fit/benjamim.log`. O app usa só a pasta `~/.natty-fit` e uma porta local própria, e encerra
+sozinho qualquer Benjamim que tenha sobrado de uma execução anterior.
 
-Separador `,` `;` ou tab. Colunas de média (`*_Avg7d`, `media`) são ignoradas: o app recalcula.
+`pnpm app:build` embute o servidor do Benjamim (`scripts/embutir-benjamim.mjs`) a partir da última versão
+commitada de `../Benjamim` (ou do GitHub). Na versão web, use **Ajustes → Avançado** para apontar para um
+Benjamim rodando à mão.
+</details>
 
-## Alimentos: de onde vêm as calorias
+## ✦ Importar o seu histórico (CSV)
 
-A Natty **nunca inventa calorias**. Quando você diz "almocei 4 colheres de arroz, 1 concha de feijão e um bife",
-ela quebra a frase em itens e calcula com duas tabelas oficiais, mostrando a conta e a fonte:
+Uma linha por dia. As colunas são reconhecidas pelo nome, e dá para ajustar na tela de importação.
 
-- **TACO** — Tabela Brasileira de Composição de Alimentos, 4ª ed. rev. e ampl., NEPA/UNICAMP, 2011 (kcal por 100 g).
+| Coluna   | Nomes aceitos            | Exemplo                  |
+|----------|--------------------------|--------------------------|
+| Data     | data, date, dia          | 2026-06-09 ou 09/06/2026 |
+| Peso     | peso, weight, kg         | 82,4 ou 82.4             |
+| Calorias | calorias, kcal, calories | 1900 (do dia inteiro)    |
+| Notas    | notas, nota, obs, notes  | texto livre              |
+
+O separador pode ser `,`, `;` ou tab. Colunas de média (`*_Avg7d`, `media`) são ignoradas, porque o app recalcula.
+
+## ✦ Estrutura
+
+```text
+packages/core/    o cérebro, em TypeScript puro e sem interface: cálculos, leitura de frases,
+                  falas, metas seguras, CSV, base de alimentos (TACO + IBGE), refeições,
+                  fila de IAs e cliente do Benjamim
+apps/natty-fit/   app em React + Vite, que vira desktop com Tauri (Rust)
+arte/             arte da Natty
+mockups/          esboços visuais que guiaram o app
+scripts/          geração da base de alimentos e do Benjamim embutido
+```
+
+Qualquer canal (o app, Discord, WhatsApp…) usa o mesmo núcleo: `conversar(texto, armazem)` devolve as
+falas e as ações. O `Armazem` é uma interface, e cada plataforma tem a sua.
+
+## ✦ Fontes dos dados de alimentos
+
+- **TACO**: Tabela Brasileira de Composição de Alimentos, 4ª ed. rev. e ampl., NEPA/UNICAMP, 2011.
   *"É permitida a reprodução total ou parcial do material, desde que seja citada a fonte."*
-- **IBGE** — Pesquisa de Orçamentos Familiares 2008-2009: Tabela de medidas referidas para os alimentos consumidos
-  no Brasil, 2011 (gramas por colher, concha, unidade, lata…). Uso não comercial, com citação da fonte.
+- **IBGE**: Pesquisa de Orçamentos Familiares 2008-2009, Tabela de medidas referidas para os alimentos
+  consumidos no Brasil, 2011. Uso não comercial, com citação da fonte.
 
-Se falta a quantidade, ela pergunta e sugere as medidas que o IBGE tem. Se a tabela só tem o alimento cru ou em pó,
-ela avisa em vez de calcular errado. Se a busca não tem certeza do item, ela pergunta "é isso?".
+Para regenerar a base a partir dos arquivos oficiais (em `data/fontes/`, fora do git):
+`node scripts/gerar-alimentos.mjs`.
 
-Para regenerar a base a partir dos arquivos oficiais (em `data/fontes/`, fora do git): `node scripts/gerar-alimentos.mjs`.
+## ✦ Privacidade
 
-## IA da Natty: agnóstica de modelo, via Benjamim
+Os dados ficam só no seu aparelho. `data/`, `*.csv`, `*.db` e os backups estão no `.gitignore`.
+A IA recebe só o contexto necessário para responder (números do dia e da semana) e roda pelo agente
+que **você** instalou e logou.
 
-As regras entendem o básico sozinhas. Frases livres ("o rango de hoje foi um PF com arroz e bife") vão para a
-**IA**: um agente de código que já esteja instalado no computador (Claude Code, Codex ou OpenCode), através do
-[Benjamim](https://github.com/Marcelao98/Benjamim). O agente só traduz a frase em itens; as contas são do app.
+---
 
-**Para quem usa:** no app de desktop é um interruptor (nas boas-vindas ou em **Ajustes → IA da Natty**).
-A Natty liga o Benjamim embutido sozinha, com configuração e token próprios, só na pasta `~/.natty-fit`,
-e mostra quais agentes encontrou. Se um agente atinge o limite, ela passa para o próximo; se nenhum responder,
-volta às regras e avisa. Requisitos: Node.js 22+ e pelo menos um agente instalado e logado.
+<div align="center">
 
-Diagnóstico: `natty-fit --diagnostico-ia` mostra o que foi encontrado. Log em `~/.natty-fit/benjamim.log`.
+> A Natty acompanha números. **Ela não é médica nem nutricionista.**
+> Para dieta, saúde ou qualquer dúvida clínica, procure um profissional.
 
-**Para quem desenvolve:** `pnpm app:build` embute o servidor do Benjamim (`scripts/embutir-benjamim.mjs`) a partir da
-última versão commitada de `../Benjamim` (ou do GitHub). No navegador (`pnpm dev`), use **Ajustes → Avançado** para
-apontar para um Benjamim rodando à mão.
+<sub>Feito com carinho, e com uma robô que ainda está aprendendo o que é carinho. Ela está anotando.</sub>
 
-## Estrutura
-
-```
-packages/core/   lógica pura em TypeScript, sem interface: cálculos, parser de frases,
-                 falas da Natty, importação/exportação de CSV, metas seguras,
-                 base de alimentos (TACO + IBGE), refeições, cérebro e cliente do Benjamim
-apps/natty-fit/  app em React + Vite (vira app de desktop/celular com Tauri)
-arte/            arte da Natty
-data/            seus dados (fora do git)
-mockups/         esboços visuais que guiaram o app
-```
-
-Qualquer canal (o app, o Benjamim, Discord, WhatsApp) usa o mesmo núcleo:
-`conversar(texto, armazem)` devolve as falas da Natty e as ações. O `Armazem` é uma interface;
-cada plataforma tem a sua (hoje: `localStorage`; no Tauri: SQLite).
-
-## Privacidade
-
-Os dados ficam só no aparelho. `data/`, `*.csv`, `*.db` e backups estão no `.gitignore`.
+</div>
