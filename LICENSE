@@ -1,0 +1,38 @@
+MIT License
+
+Copyright (c) 2026 Marcelo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---------------------------------------------------------------------------
+
+Exceptions (not covered by the MIT License above):
+
+1. Food data — packages/core/src/alimentos/dados/
+   - taco.json is derived from TACO, Tabela Brasileira de Composição de
+     Alimentos, 4ª ed. rev. e ampl., NEPA/UNICAMP, 2011. Reproduction is
+     allowed provided the source is cited.
+   - medidas.json is derived from IBGE, Pesquisa de Orçamentos Familiares
+     2008-2009: Tabela de medidas referidas para os alimentos consumidos no
+     Brasil, 2011. Non-commercial use only, with citation of the source.
+
+2. Character and artwork — the "Natty" character, arte/, apps/natty-fit/public/
+   and the screenshots in docs/prints/ are Copyright (c) 2026 Marcelo,
+   all rights reserved. They may be shown as part of this repository, but are
+   not licensed for reuse elsewhere.

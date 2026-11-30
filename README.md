@@ -14,6 +14,7 @@ Você escreve do seu jeito, ela entende, calcula pela tabela oficial de alimento
 ![Rust](https://img.shields.io/badge/Rust-desktop-000000?logo=rust&logoColor=white)
 ![Dados locais](https://img.shields.io/badge/dados-só_no_seu_aparelho-F2D58F)
 ![Calorias](https://img.shields.io/badge/calorias-TACO_%2B_IBGE-9FDCF5)
+![Licença MIT](https://img.shields.io/badge/licença-MIT-C9BDF2)
 
 </div>
 
@@ -31,6 +32,23 @@ natty  ▸ Registrado, mestre:
          …
          Hoje: 1.263 kcal de 2.000.
 ```
+
+<p align="center">
+  <img src="docs/prints/painel.webp" alt="Painel do Natty Fit: média de peso de 7 dias, caminho até a meta, data prevista e a Natty" width="100%" />
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/prints/chat.webp" alt="Chat com a Natty registrando uma refeição com a conta pela TACO" /></td>
+    <td width="50%"><img src="docs/prints/graficos.webp" alt="Gráficos: evolução do peso com projeção, calorias de 30 dias, gasto estimado, constância e marcos" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Fale do seu jeito. A conta vem da TACO, com a fonte.</sub></td>
+    <td align="center"><sub>Tendência, projeção até a meta, gasto estimado e constância.</sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>Prints com os dados de exemplo do app (fictícios).</sub></p>
 
 ## ✦ O que ela faz
 
@@ -171,6 +189,13 @@ Para regenerar a base a partir dos arquivos oficiais (em `data/fontes/`, fora do
 Os dados ficam só no seu aparelho. `data/`, `*.csv`, `*.db` e os backups estão no `.gitignore`.
 A IA recebe só o contexto necessário para responder (números do dia e da semana) e roda pelo agente
 que **você** instalou e logou.
+
+## ✦ Licença
+
+O código é [MIT](LICENSE): use, modifique e distribua à vontade. Duas exceções, detalhadas no [`LICENSE`](LICENSE):
+
+- **Dados de alimentos:** a TACO exige citação da fonte; as medidas do IBGE são só para **uso não comercial**.
+- **A Natty:** a personagem e a arte são do autor e não entram na licença MIT.
 
 ---
 
