@@ -44,13 +44,24 @@ export function filaDeCerebros(cfg: ConfigCerebro | undefined): FilaDeCerebros |
   if (atual?.chave === chave) return atual.fila;
   atual?.conexao.fechar();
   const conexao = new ConexaoBenjamim({ url: cfg.url, token: cfg.token });
-  const fila = new FilaDeCerebros(cfg.fila.map(id => new CerebroBenjamim(conexao, { id, label: nomeAgente(id) }, { pasta: cfg.pasta })));
+  // Como no Benjamim: a IA escolhida é sempre tentada primeiro; a reserva só cobre a mensagem em que ela falhar.
+  const fila = new FilaDeCerebros(cfg.fila.map(id => new CerebroBenjamim(conexao, { id, label: nomeAgente(id) }, { pasta: cfg.pasta, ...(cfg.modelos?.[id] ? { modelo: cfg.modelos[id] } : {}) })), { castigoMs: 0 });
   atual = { chave, conexao, fila };
   return fila;
 }
 
 /** Situação de cada agente na fila atual (ok, descansando por limite/erro, ainda não usado). */
 export const estadoDaFila = () => atual?.fila.estado() ?? [];
+
+const cacheModelos = new Map<string, { id: string; label: string }[]>();
+/** Modelos que um agente oferece (consulta uma vez por sessão do app). */
+export async function modelosDoAgente(cfg: ConfigCerebro, agentId: string) {
+  if (cacheModelos.has(agentId)) return cacheModelos.get(agentId)!;
+  const con = atual?.conexao ?? new ConexaoBenjamim({ url: cfg.url, token: cfg.token });
+  const lista = await con.modelosDe(agentId, cfg.pasta);
+  cacheModelos.set(agentId, lista);
+  return lista;
+}
 
 export async function testarBenjamim(cfg: ConfigCerebro) {
   const con = new ConexaoBenjamim({ url: cfg.url, token: cfg.token });

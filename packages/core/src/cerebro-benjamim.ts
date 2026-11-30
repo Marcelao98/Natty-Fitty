@@ -13,7 +13,7 @@ export const BENJAMIM_PROTOCOLO = 1;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Msg = { type: string; reqId?: string; [k: string]: any };
 
-export interface AgenteBenjamim { id: string; label: string; status: string; modelos?: string[] }
+export interface AgenteBenjamim { id: string; label: string; status: string; modelos?: { id: string; label: string }[] }
 
 /** Construtor de WebSocket (o do navegador, o global do Node 22, ou um falso nos testes). */
 export type FabricaWS = new (url: string) => {
@@ -106,7 +106,21 @@ export class ConexaoBenjamim {
 
   async agentes(): Promise<AgenteBenjamim[]> {
     const r = await this.pedir({ type: 'agents.list' });
-    return (r.agents as any[]).map(a => ({ id: a.id, label: a.label, status: a.status, modelos: a.capabilities?.models?.map((x: any) => x.id ?? x.modelId ?? String(x)) }));
+    return (r.agents as any[]).map(a => ({
+      id: a.id, label: a.label, status: a.status,
+      modelos: a.capabilities?.models?.map((x: any) => ({ id: String(x.id ?? x.modelId ?? x), label: String(x.label ?? x.name ?? x.id ?? x) })),
+    }));
+  }
+
+  /** Modelos de um agente. O agente só informa depois de abrir uma sessão (não gasta tokens). */
+  async modelosDe(agentId: string, pasta: string): Promise<{ id: string; label: string }[]> {
+    let lista = (await this.agentes()).find(a => a.id === agentId)?.modelos;
+    if (!lista?.length) {
+      const s = await this.pedir({ type: 'session.create', agentId, cwd: pasta });
+      try { this.enviar({ type: 'session.close', sessionId: s.sessionId }); } catch { /* */ }
+      lista = (await this.agentes()).find(a => a.id === agentId)?.modelos;
+    }
+    return lista ?? [];
   }
 
   fechar() { this.ws?.close(); }

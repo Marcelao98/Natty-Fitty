@@ -88,6 +88,34 @@ describe('conversa com cérebro', () => {
     expect(r.pulados?.[0]?.id).toBe('claude');
     expect(r.mensagens[0]).toMatch(/cérebro está sem resposta/);
   });
+  it('"consultar": a IA pergunta à TACO e responde com os números dela', async () => {
+    const prompts: string[] = [];
+    const respostas = [
+      json({ fala: 'Vou ver.', acoes: [{ tipo: 'consultar', itens: [{ alimento: 'banana', quantidade: 1, unidade: 'unidade' }] }] }),
+      json({ fala: 'Uma banana prata tem 74 kcal, {t}.', acoes: [] }),
+    ];
+    const fila = new FilaDeCerebros([{ id: 'c', nome: 'C', async pensar(p: string) { prompts.push(p); return respostas.shift()!; } }]);
+    const a = new ArmazemMemoria();
+    const r = await conversar('quantas calorias tem uma banana?', a, { hoje: H, cerebro: fila });
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toMatch(/Resultado da consulta à TACO[\s\S]*Banana, prata, crua — 75 g = 74 kcal/);
+    expect(r.mensagens).toEqual(['Uma banana prata tem 74 kcal, mestre.']);
+    expect(await a.listar()).toEqual([]);
+  });
+  it('com IA ligada, a refeição também passa por ela (e a conta continua da TACO)', async () => {
+    let chamou = 0;
+    const fila = new FilaDeCerebros([{ id: 'c', nome: 'C', async pensar() { chamou++; return json({ fala: 'Anotei.', acoes: [{ tipo: 'refeicao', itens: [{ alimento: 'coca', quantidade: 1, unidade: 'lata' }] }] }); } }]);
+    const a = new ArmazemMemoria();
+    await conversar('tomei uma coca lata', a, { hoje: H, cerebro: fila });
+    expect(chamou).toBe(1);
+    expect((await a.listar())[0]?.kcal).toBe(117);
+  });
+  it('se a IA cair, a refeição segue pelas regras', async () => {
+    const fila = new FilaDeCerebros([cerebroFixo('x', new Error('limite'))]);
+    const a = new ArmazemMemoria();
+    await conversar('tomei uma coca lata', a, { hoje: H, cerebro: fila });
+    expect((await a.listar())[0]?.kcal).toBe(117);
+  });
   it('prompt leva contexto, regras e histórico', () => {
     const p = montarPrompt('oi', { perfil: { tratamento: 'mestre', tema: 'natty', configurado: true, criadoEm: H, metaKcal: 1900 }, resumo: resumo([{ data: H, peso: 80, kcal: 500 }], {}, H), hoje: H, historico: [{ de: 'voce', texto: 'antes' }] });
     expect(p).toMatch(/Nunca humilhe/);

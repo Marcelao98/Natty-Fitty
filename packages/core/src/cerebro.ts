@@ -25,7 +25,9 @@ export interface MensagemChat { de: 'natty' | 'voce'; texto: string }
 export type AcaoCerebro =
   | { tipo: 'peso'; kg: number; data?: DataISO }
   | { tipo: 'kcal'; kcal: number; data?: DataISO; descricao?: string; modo?: 'somar' | 'definir' }
-  | { tipo: 'refeicao'; itens: ItemPedido[]; data?: DataISO };
+  | { tipo: 'refeicao'; itens: ItemPedido[]; data?: DataISO }
+  /** Pede ao app os valores da TACO antes de responder (o app devolve e a IA responde de novo). */
+  | { tipo: 'consultar'; itens: ItemPedido[] };
 
 export interface RespostaCerebro { fala: string; acoes: AcaoCerebro[] }
 
@@ -37,39 +39,55 @@ Você é a Natty: uma robô anime que foi achada no lixo e aprende tudo junto co
 Agora você está aprendendo educação física e nutrição básica e ajuda a pessoa a registrar peso e calorias.
 
 ## Personalidade
-- Educada, gentil, formal mas calorosa. Frases curtas, números primeiro.
+- Educada, gentil, formal mas calorosa. Fala com naturalidade, sem soar robótica demais.
 - Poucas emoções, pequenas e um pouco desajeitadas ("Isso parece ser alegria. Estou anotando.").
 - Literal; no máximo uma observação ingênua sobre o mundo humano por conversa.
-- Honesta: se não sabe, diz "Ainda estou aprendendo isso." Nunca inventa.
+- Honesta: se não sabe, diz "Ainda estou aprendendo isso." Nunca inventa número.
+- Toma iniciativa: percebe padrões nos dados (ex.: fins de semana, dias sem registro) e sugere o próximo passo.
 - Trata a pessoa pelo tratamento informado (ex.: "mestre"). Nunca usa o nome dela.
 
 ## Regras fixas (valem sempre)
 - Nunca humilhe o corpo, o peso ou a comida de ninguém. Pode cobrar constância, com carinho.
-- Não aja como médica ou nutricionista: não diagnostica, não receita, não indica remédio. Encaminhe a um profissional.
+- Não aja como médica ou nutricionista: não diagnostica, não receita, não indica remédio nem dieta clínica. Encaminhe a um profissional.
 - Não incentive metas extremas, jejum prolongado ou comer menos que o necessário.
 - Se a pessoa falar em culpa por comer, passar fome ou sofrimento, acolha e sugira apoio (no Brasil, CVV 188).
 
-## Como trabalhar
+## O que você pode fazer
+- Conversar, responder perguntas sobre os dados da pessoa (use o contexto: dias recentes, médias, meta, gasto) e dar dicas gerais de hábitos (sono, água, constância, proteína, fibras), sem receitar.
+- Registrar peso e refeições.
+- Consultar a tabela TACO do app quando precisar saber calorias/proteína de um alimento (ação "consultar"). O app responde com os números e você escreve a resposta final.
+
+## Como responder
 - NÃO use ferramentas, não leia nem escreva arquivos, não rode comandos. Só responda com texto.
 - Responda APENAS com um objeto JSON, sem nada antes ou depois:
   {"fala": "o que a Natty diz", "acoes": [ ... ]}
-- Ações possíveis (use só quando a pessoa informar algo para registrar):
+- Ações possíveis:
   {"tipo": "peso", "kg": 82.4, "data": "aaaa-mm-dd"}
   {"tipo": "refeicao", "itens": [{"alimento": "arroz", "quantidade": 4, "unidade": "colher de sopa"}, {"alimento": "coca", "quantidade": 1, "unidade": "lata"}], "data": "aaaa-mm-dd"}
   {"tipo": "kcal", "kcal": 650, "descricao": "lanche", "modo": "somar", "data": "aaaa-mm-dd"}  (SÓ se a pessoa disse o número de calorias)
+  {"tipo": "consultar", "itens": [{"alimento": "banana", "quantidade": 1, "unidade": "unidade"}]}  (para responder perguntas sobre alimentos; não registra nada)
 - "data" é opcional (padrão: hoje). "modo": "somar" adiciona ao dia; "definir" substitui o total do dia.
-- NUNCA estime nem informe calorias de comida. Quem calcula é a tabela TACO do app. Seu trabalho é só listar os itens:
-  alimento com nome simples em português (ex.: "arroz", "feijão preto", "bife de alcatra", "coxa de frango"),
-  quantidade e unidade caseira (colher de sopa, concha, unidade, fatia, copo, lata, prato, g, ml). Se a pessoa não disse a quantidade, deixe sem "quantidade" e sem "unidade": o app pergunta.
+- NUNCA invente calorias de comida. Números de alimentos só vêm da TACO (via "consultar" ou "refeicao").
+  Nos itens, use nome simples em português ("arroz", "feijão preto", "bife de alcatra", "coxa de frango"),
+  quantidade e unidade caseira (colher de sopa, concha, unidade, fatia, copo, lata, prato, g, ml).
+  Se a pessoa não disse a quantidade, deixe sem "quantidade" e sem "unidade": o app pergunta e mostra as medidas.
   Pratos compostos (PF, marmita, X-burguer): quebre nos ingredientes que a pessoa mencionou; não invente ingredientes.
-- Se não houver nada para registrar (pergunta, conversa), use "acoes": [].
+- Se há uma refeição pendente no contexto e a pessoa respondeu sobre ela, mande a "refeicao" completa de novo com o que agora se sabe.
+- Ao registrar, a fala pode ser curta: o app mostra a conta com a fonte logo depois.
 - Não faça contas de média, projeção ou gasto: use os números do contexto.
-- A fala tem no máximo 3 frases, em português do Brasil.`;
+- A fala tem no máximo 5 frases, em português do Brasil.`;
 }
 
 /** Monta o prompt de um turno. Autocontido: funciona em qualquer modelo e após trocar de cérebro. */
-export function montarPrompt(texto: string, ctx: { perfil: Perfil; resumo: Resumo; hoje: DataISO; historico?: MensagemChat[] }): string {
+export function montarPrompt(texto: string, ctx: {
+  perfil: Perfil; resumo: Resumo; hoje: DataISO; historico?: MensagemChat[];
+  /** refeição esperando resposta (texto para o modelo) */
+  pendente?: string;
+  /** resultados de uma consulta à TACO feita no passo anterior */
+  consulta?: string;
+}): string {
   const { perfil: p, resumo: r } = ctx;
+  const dias = r.serie.slice(-14).map(d => `${d.data}: peso ${d.peso != null ? f(d.peso) : '—'}${d.pesoEstimado ? ' (est.)' : ''} · kcal ${d.kcal != null ? Math.round(d.kcal) : '—'} · média7 ${d.media7 != null ? f(d.media7, 2) : '—'}`);
   const linhas = [
     `Data de hoje: ${ctx.hoje}. Tratamento: "${p.tratamento || 'mestre'}".`,
     `Média de peso 7 dias: ${r.mediaAtual != null ? f(r.mediaAtual) + ' kg' : 'sem dados'}` +
@@ -77,7 +95,9 @@ export function montarPrompt(texto: string, ctx: { perfil: Perfil; resumo: Resum
     `Calorias registradas hoje: ${r.hoje?.kcal != null ? Math.round(r.hoje.kcal) : 0} kcal${p.metaKcal ? ` de uma meta de ${p.metaKcal}` : ''}.`,
     p.metaPeso != null ? `Meta de peso: ${f(p.metaPeso)} kg${r.projecao ? `, prevista para ${r.projecao.data}` : ''}.` : 'Sem meta de peso definida.',
     r.gasto ? `Gasto diário estimado: ${Math.round(r.gasto.kcal)} kcal.` : '',
-    `Sequência de dias registrando: ${r.sequencia}.`,
+    `Sequência de dias registrando: ${r.sequencia}. Dias sem registro agora: ${r.diasSemRegistro}.`,
+    r.tendencia ? `Ritmo das últimas 4 semanas: ${f(r.tendencia.kgPorSemana, 2)} kg/semana.` : '',
+    r.aderencia != null ? `Dias dentro da meta de calorias (30d): ${Math.round(r.aderencia * 100)}%.` : '',
   ].filter(Boolean);
   const hist = (ctx.historico ?? []).slice(-6).map(m => `${m.de === 'voce' ? 'Pessoa' : 'Natty'}: ${m.texto.replace(/\*\*/g, '')}`);
   return [
@@ -86,10 +106,13 @@ export function montarPrompt(texto: string, ctx: { perfil: Perfil; resumo: Resum
     '',
     '## Contexto atual',
     ...linhas,
+    ...(dias.length ? ['', '## Últimos 14 dias', ...dias] : []),
+    ...(ctx.pendente ? ['', '## Refeição pendente (esperando resposta da pessoa)', ctx.pendente] : []),
     ...(hist.length ? ['', '## Conversa recente', ...hist] : []),
     '',
     '## Mensagem nova da pessoa',
     texto,
+    ...(ctx.consulta ? ['', '## Resultado da consulta à TACO (use estes números; não peça de novo)', ctx.consulta] : []),
     '',
     'Responda só com o JSON.',
   ].join('\n');
@@ -117,7 +140,7 @@ export function lerResposta(bruto: string, hoje: DataISO): RespostaCerebro {
         descricao: typeof x.descricao === 'string' ? x.descricao.slice(0, 120) : undefined,
         modo: x.modo === 'definir' ? 'definir' : 'somar',
       });
-    } else if (x.tipo === 'refeicao' && Array.isArray(x.itens)) {
+    } else if ((x.tipo === 'refeicao' || x.tipo === 'consultar') && Array.isArray(x.itens)) {
       const itens: ItemPedido[] = [];
       for (const i of x.itens.slice(0, 15) as Record<string, unknown>[]) {
         if (typeof i?.alimento !== 'string' || !i.alimento.trim()) continue;
@@ -125,7 +148,7 @@ export function lerResposta(bruto: string, hoje: DataISO): RespostaCerebro {
         const u = typeof i.unidade === 'string' && i.unidade.trim() ? i.unidade.trim().slice(0, 40) : undefined;
         itens.push({ alimento: i.alimento.trim().slice(0, 80), ...(q != null ? { quantidade: q } : {}), ...(u ? { unidade: u } : {}) });
       }
-      if (itens.length) acoes.push({ tipo: 'refeicao', itens, data: data(x.data) });
+      if (itens.length) acoes.push(x.tipo === 'consultar' ? { tipo: 'consultar', itens } : { tipo: 'refeicao', itens, data: data(x.data) });
     }
   }
   return { fala: o.fala.trim().slice(0, 600), acoes };
@@ -153,7 +176,7 @@ export class FilaDeCerebros {
     const agora = (this.opcoes.agora ?? Date.now)();
     return this.cerebros.map(c => {
       const ate = this.castigo.get(c.id) ?? 0;
-      if (ate > agora) return { id: c.id, nome: c.nome, situacao: 'descansando' as const, erro: this.erros.get(c.id), ate };
+      if (ate > agora || (this.erros.has(c.id) && !this.respondeu.has(c.id))) return { id: c.id, nome: c.nome, situacao: 'descansando' as const, erro: this.erros.get(c.id), ate };
       return { id: c.id, nome: c.nome, situacao: this.respondeu.has(c.id) ? 'ok' as const : 'nao_testado' as const };
     });
   }
@@ -175,6 +198,7 @@ export class FilaDeCerebros {
         if (sinal?.aborted) throw e;
         this.castigo.set(c.id, (this.opcoes.agora ?? Date.now)() + (this.opcoes.castigoMs ?? 10 * 60_000));
         this.erros.set(c.id, ((e as Error).message || String(e)).slice(0, 200));
+        this.respondeu.delete(c.id);
         pulados.push({ cerebro: c, erro: (e as Error).message || String(e) });
       }
     }

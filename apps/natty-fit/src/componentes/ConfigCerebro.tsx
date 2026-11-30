@@ -3,7 +3,6 @@ import type { AgenteBenjamim, ConfigCerebro as Cfg } from '@natty-fit/core';
 import { useDados } from '../estado.tsx';
 import { CONFIG_PADRAO, emTauri, estadoDaFila, nomeAgente, prepararPasta, testarBenjamim } from '../cerebro.ts';
 
-const quando = (ms?: number) => (ms ? new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
 
 /** Cérebro (IA): no app de desktop é um interruptor; o resto é automático. */
 export function ConfigCerebro() {
@@ -45,7 +44,7 @@ export function ConfigCerebro() {
             const st = situacao.get(a.id);
             const naFila = fila.indexOf(a.id);
             const texto = !a.instalado ? 'não instalado'
-              : st?.situacao === 'descansando' ? `descansando até ${quando(st.ate)}`
+              : st?.situacao === 'descansando' ? 'falhou na última vez'
               : st?.situacao === 'ok' ? 'pronto' : ligada ? 'na fila' : '';
             return (
               <div key={a.id} className={'cerebro-ag' + (a.instalado ? '' : ' off')} title={st?.erro ?? (a.instalado ? '' : a.dica)}>

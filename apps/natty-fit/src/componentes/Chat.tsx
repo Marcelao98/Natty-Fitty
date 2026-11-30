@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { abertura, conversar, type Memoria, type MensagemChat } from '@natty-fit/core';
 import { useDados } from '../estado.tsx';
 import { filaDeCerebros } from '../cerebro.ts';
+import { SeletorCerebro } from './SeletorCerebro.tsx';
 
 interface Msg { de: 'natty' | 'voce' | 'sistema'; txt: string; id: number; via?: string }
 let seq = 0;
@@ -62,7 +63,8 @@ export function Chat({ aberto, fechar, pendente }: { aberto: boolean; fechar: ()
       <div className="chat-h">
         <div className="avatar" />
         <div><b>Natty</b><div className="chat-s">● online · {perfil.cerebro?.ativo ? 'IA ligada' : 'modo básico'}</div></div>
-        <button className="ic pequeno" onClick={fechar} aria-label="Fechar">✕</button>
+        <SeletorCerebro />
+        <button className="ic pequeno" style={{ marginLeft: perfil.cerebro?.ativo ? 0 : 'auto' }} onClick={fechar} aria-label="Fechar">✕</button>
       </div>
       <div className="chat-log" ref={log}>
         {msgs.map(m => (

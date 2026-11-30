@@ -9,7 +9,7 @@ import { formatar as f } from './numeros.ts';
 import { interpretar, type Intencao } from './parser.ts';
 import { montarPrompt, type FilaDeCerebros, type MensagemChat } from './cerebro.ts';
 import { completa, descreverRefeicao, perguntarPendencias, resolverTodos, responderPendente, type Memoria } from './refeicao.ts';
-import type { ItemResolvido } from './alimentos/index.ts';
+import { resolverItem, type ItemResolvido } from './alimentos/index.ts';
 import type { Armazem, DataISO, Perfil, Registro } from './tipos.ts';
 
 export type Acao = { tipo: 'backup' } | { tipo: 'atualizou'; datas: DataISO[] };
@@ -36,7 +36,18 @@ export interface OpcoesConversa {
 }
 
 /** Intenções que as regras resolvem sozinhas; o resto pode ir para o cérebro. */
-const SO_REGRAS = new Set<Intencao['tipo']>(['peso', 'kcal', 'refeicao', 'resumo', 'backup', 'ajuda', 'medico', 'cuidado']);
+/** Com IA ligada, só estes ficam com as regras (exatos ou de segurança); o resto a IA conduz. */
+const SO_REGRAS = new Set<Intencao['tipo']>(['peso', 'kcal', 'backup', 'medico', 'cuidado']);
+
+/** Texto para a IA sobre o que a TACO respondeu. */
+function textoConsulta(itens: ItemResolvido[]): string {
+  return itens.map(i => {
+    const q = `${i.pedido.quantidade ?? ''} ${i.pedido.unidade ?? ''} ${i.pedido.alimento}`.replace(/\s+/g, ' ').trim();
+    if (i.ok) return `- ${q}: ${i.taco.nome} — ${i.gramas} g = ${i.kcal} kcal${i.prot != null ? `, proteína ${i.prot} g` : ''}${i.certeza ? '' : ' (item aproximado, confirme com a pessoa)'}${i.porcaoPadrao ? ' (porção padrão IBGE)' : ''}. Por 100 g: ${Math.round(i.taco.kcal)} kcal.`;
+    if (i.taco) return `- ${q}: ${i.taco.nome} — por 100 g: ${Math.round(i.taco.kcal)} kcal${i.taco.prot != null ? `, proteína ${i.taco.prot} g` : ''}. ${i.motivo === 'so_cru' ? 'Só existe cru na TACO.' : i.motivo === 'so_po' ? 'Só existe em pó na TACO.' : 'Sem quantidade/medida para calcular a porção.'}`;
+    return `- ${q}: não está na TACO.`;
+  }).join('\n');
+}
 const CONVERSA_SOLTA = new Set<Intencao['tipo']>(['desconhecido', 'saudacao', 'agradecimento']);
 
 const dataCurta = (d: DataISO) => deISO(d).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
@@ -92,25 +103,38 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
     else if (passo.tipo === 'atualizado') { await refeicao(mem.pendente.data, passo.itens); intencoes = []; }
   }
 
-  // Frases que as regras não entendem vão para o cérebro (se houver).
+  // Com IA ligada, ela conduz a conversa; as regras ficam com os comandos exatos e a segurança.
   if (opcoes.cerebro && intencoes.length && intencoes.every(i => !SO_REGRAS.has(i.tipo))) {
     try {
-      const prompt = montarPrompt(texto, { perfil, resumo: calcResumo(regs, perfil, hoje), hoje, historico: opcoes.historico });
-      const r = await opcoes.cerebro.pensar(prompt, hoje, opcoes.sinal);
-      usado = { id: r.cerebro.id, nome: r.cerebro.nome };
+      const resumoAgora = calcResumo(regs, perfil, hoje);
+      const pendente = mem?.pendente ? `Data ${mem.pendente.data}.\n${perguntarPendencias(mem.pendente.itens)}` : undefined;
+      const base = { perfil, resumo: resumoAgora, hoje, historico: opcoes.historico, pendente };
+      let r = await opcoes.cerebro.pensar(montarPrompt(texto, base), hoje, opcoes.sinal);
       pulados = r.pulados.map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro }));
-      // As ações do cérebro passam pelas mesmas validações das regras.
+      // "consultar": o app responde com a TACO e a IA escreve a resposta final (uma rodada só).
+      const consulta = r.resposta.acoes.flatMap(a => (a.tipo === 'consultar' ? a.itens : []));
+      if (consulta.length) {
+        const resultado = textoConsulta(consulta.map(i => resolverItem(i, { usarPorcao: true })));
+        const r2 = await opcoes.cerebro.pensar(montarPrompt(texto, { ...base, consulta: resultado }), hoje, opcoes.sinal);
+        pulados.push(...r2.pulados.map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro })));
+        r = r2;
+      }
+      usado = { id: r.cerebro.id, nome: r.cerebro.nome };
       // Calorias só entram se o NÚMERO foi dito pela pessoa; comida vira itens para a base de alimentos.
       const numerosDitos = new Set((texto.match(/\d[\d.,]*/g) ?? []).map(n => Math.round(Number(n.replace(/\./g, '').replace(',', '.')))));
-      intencoes = r.resposta.acoes.flatMap((a): Intencao[] => {
+      const novas = r.resposta.acoes.flatMap((a): Intencao[] => {
         if (a.tipo === 'peso') return [{ tipo: 'peso', kg: a.kg, data: a.data ?? hoje }];
         if (a.tipo === 'refeicao') return a.itens.length ? [{ tipo: 'refeicao', itens: a.itens, data: a.data ?? hoje }] : [];
-        return numerosDitos.has(Math.round(a.kcal)) ? [{ tipo: 'kcal', kcal: a.kcal, data: a.data ?? hoje, modo: a.modo ?? 'somar', descricao: a.descricao }] : [];
+        if (a.tipo === 'kcal') return numerosDitos.has(Math.round(a.kcal)) ? [{ tipo: 'kcal', kcal: a.kcal, data: a.data ?? hoje, modo: a.modo ?? 'somar', descricao: a.descricao }] : [];
+        return [];
       });
+      if (mem?.pendente && novas.some(n => n.tipo === 'refeicao')) delete mem.pendente; // a IA mandou a refeição completa
+      intencoes = novas;
       msgs.push(r.resposta.fala);
     } catch (e) {
       pulados = ((e as { pulados?: { cerebro: { id: string; nome: string }; erro: string }[] }).pulados ?? [])
         .map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro }));
+      // Sem IA: as regras seguem do jeito delas.
       if (intencoes.some(i => i.tipo === 'desconhecido')) msgs.push(falas.cerebroIndisponivel());
       intencoes = intencoes.filter(i => i.tipo !== 'desconhecido');
     }

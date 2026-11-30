@@ -58,6 +58,8 @@ export interface ConfigCerebro {
   pasta: string;
   /** Ordem de tentativa dos agentes do Benjamim (ids). */
   fila: string[];
+  /** Modelo escolhido por agente (id do agente → id do modelo). Sem escolha, o padrão do agente. */
+  modelos?: Record<string, string>;
 }
 
 export const PERFIL_PADRAO: Perfil = {
