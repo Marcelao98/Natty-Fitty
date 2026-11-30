@@ -1,0 +1,15 @@
+# Dados pessoais — nunca commitar
+data/
+*.csv
+*.db
+*.db-*
+*.sqlite*
+backups/
+*.bak
+
+# Build / deps
+node_modules/
+dist/
+target/
+src-tauri/gen/
+.env*

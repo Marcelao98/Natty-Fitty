@@ -1,0 +1,17 @@
+[package]
+name = "natty-fit"
+version = "0.1.0"
+description = "Natty Fit — a Natty cuidando do seu peso e das suas calorias"
+edition = "2021"
+
+[lib]
+name = "natty_fit_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

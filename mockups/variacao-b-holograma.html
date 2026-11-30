@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Natty Fit — Variação B · Holograma</title>
+<link rel="stylesheet" href="comum.css">
+<style>
+  body { min-height: 100vh; overflow-x: hidden; }
+  .estrelas { position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: radial-gradient(1px 1px at 12% 22%, rgba(242,213,143,.7), transparent 50%), radial-gradient(1px 1px at 78% 12%, rgba(159,220,245,.7), transparent 50%),
+      radial-gradient(1.5px 1.5px at 44% 68%, rgba(201,189,242,.6), transparent 50%), radial-gradient(1px 1px at 88% 58%, rgba(242,213,143,.5), transparent 50%),
+      radial-gradient(1px 1px at 24% 84%, rgba(159,220,245,.5), transparent 50%), radial-gradient(1px 1px at 62% 36%, rgba(255,255,255,.4), transparent 50%),
+      radial-gradient(1200px 700px at 70% -10%, rgba(201,189,242,.12), transparent 60%), radial-gradient(900px 600px at 10% 30%, rgba(159,220,245,.06), transparent 60%); }
+  .wrap { position: relative; z-index: 1; max-width: 1320px; margin: 0 auto; padding: 22px 32px 60px; }
+
+  nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .logo { font-weight: 700; font-size: 20px; letter-spacing: .02em; }
+  .logo span { background: linear-gradient(90deg, var(--ciano), var(--lilas), var(--ouro)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tabs { display: flex; gap: 4px; background: var(--sup); border: 1px solid var(--borda); padding: 4px; border-radius: 12px; }
+  .tabs a { color: var(--txt2); text-decoration: none; font-size: 13px; padding: 7px 14px; border-radius: 9px; }
+  .tabs a.on { background: rgba(159,220,245,.12); color: var(--ciano); }
+  .tabs a.em-breve { opacity: .45; }
+  .nav-d { display: flex; gap: 8px; }
+  .ic { width: 38px; height: 38px; border-radius: 11px; background: var(--sup); border: 1px solid var(--borda); color: var(--txt); display: grid; place-items: center; cursor: pointer; font-size: 15px; }
+  .ic:hover { border-color: var(--ouro); color: var(--ouro); }
+
+  /* ---- hero ---- */
+  .hero { position: relative; display: grid; grid-template-columns: 1.1fr 1fr; min-height: 600px; align-items: center; margin-bottom: 24px; }
+  .hero-l { position: relative; z-index: 2; padding: 30px 0; }
+  .ola { color: var(--txt2); font-size: 15px; }
+  .ola em { font-style: normal; color: var(--ouro); }
+  .rotulo { margin-top: 26px; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--ciano); }
+  .grande { font-size: 112px; line-height: .95; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums;
+    background: linear-gradient(180deg, #fff 10%, var(--ouro) 95%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 30px rgba(242,213,143,.18)); }
+  .grande small { font-size: 34px; letter-spacing: 0; color: var(--txt2); -webkit-text-fill-color: var(--txt2); margin-left: 6px; font-weight: 400; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .chip { font-size: 13px; padding: 7px 12px; border-radius: 999px; background: var(--sup); border: 1px solid var(--borda); color: var(--txt2); }
+  .chip b { color: var(--txt); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chip.bom b { color: var(--bom); }
+
+  .jornada { margin-top: 34px; max-width: 560px; }
+  .jornada-h { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--txt2); margin-bottom: 10px; }
+  .jornada-h b { color: var(--txt); font-weight: 600; }
+  .trilho { position: relative; height: 12px; border-radius: 999px; background: rgba(255,255,255,.06); }
+  .trilho .p { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: linear-gradient(90deg, var(--ciano), var(--lilas), var(--ouro)); box-shadow: 0 0 18px rgba(201,189,242,.4); }
+  .trilho .marco { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--preto); border: 2px solid rgba(255,255,255,.25); }
+  .trilho .marco.ok { border-color: var(--ouro); background: var(--ouro); }
+  .trilho .marco span { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--txt3); white-space: nowrap; }
+  .trilho .marco.ok span { color: var(--txt2); }
+  .trilho .eu { position: absolute; top: 50%; width: 22px; height: 22px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--ouro); border: 3px solid var(--preto); box-shadow: 0 0 0 2px var(--ouro), 0 0 20px var(--ouro); }
+  .previsao { margin-top: 40px; display: flex; gap: 22px; align-items: center; }
+  .previsao .d { font-size: 26px; font-weight: 600; color: var(--ciano); }
+  .previsao .t { font-size: 13px; color: var(--txt2); line-height: 1.45; max-width: 300px; }
+
+  .hero-r { position: relative; height: 600px; display: flex; justify-content: center; }
+  .hero-r img { position: relative; height: 640px; margin-top: -30px; z-index: 1;
+    -webkit-mask-image: radial-gradient(ellipse 70% 80% at 50% 45%, #000 55%, transparent 80%); mask-image: radial-gradient(ellipse 70% 80% at 50% 45%, #000 55%, transparent 80%);
+    animation: flutua 7s ease-in-out infinite; }
+  @keyframes flutua { 50% { transform: translateY(-8px); } }
+  .halo { position: absolute; left: 50%; margin-left: -210px; top: 60px; width: 420px; height: 420px; border-radius: 50%; background: radial-gradient(circle, rgba(201,189,242,.20), rgba(159,220,245,.06) 50%, transparent 70%); filter: blur(10px); }
+  .balao { position: absolute; left: -30px; top: 90px; z-index: 3; max-width: 290px; padding: 14px 16px; border-radius: 18px 18px 18px 6px;
+    background: rgba(10,12,24,.78); border: 1px solid rgba(159,220,245,.35); backdrop-filter: blur(12px); font-size: 14px; line-height: 1.5;
+    box-shadow: 0 0 0 1px rgba(159,220,245,.06), 0 18px 40px rgba(0,0,0,.5), inset 0 0 30px rgba(159,220,245,.06); }
+  .balao b { color: var(--ouro); font-weight: 600; }
+  .balao .quem { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ciano); margin-bottom: 4px; }
+  .balao .acao { margin-top: 10px; display: flex; gap: 6px; }
+  .balao .acao button { background: rgba(242,213,143,.14); color: var(--ouro); border: 1px solid rgba(242,213,143,.3); border-radius: 999px; padding: 5px 11px; font: 12px var(--font); cursor: pointer; }
+
+  /* ---- bento ---- */
+  .bento { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; margin-top: 10px; }
+  .holo { position: relative; border-radius: 22px; padding: 20px 22px; background: rgba(12,14,26,.55); backdrop-filter: blur(10px); min-width: 0; }
+  .holo::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(135deg, rgba(159,220,245,.45), rgba(201,189,242,.12) 35%, rgba(201,189,242,.06) 65%, rgba(242,213,143,.4));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  .holo h3 { margin: 0; font-size: 15px; font-weight: 500; }
+  .holo .sub { font-size: 12px; color: var(--txt3); margin-top: 2px; }
+  .holo-h { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; gap: 10px; }
+  .c12 { grid-column: span 12; } .c8 { grid-column: span 8; } .c4 { grid-column: span 4; } .c6 { grid-column: span 6; } .c3 { grid-column: span 3; }
+  .seg { display: inline-flex; background: var(--sup); border: 1px solid var(--borda); border-radius: 10px; padding: 3px; }
+  .seg button { background: none; border: 0; color: var(--txt2); font: 12.5px var(--font); padding: 5px 11px; border-radius: 7px; cursor: pointer; }
+  .seg button.on { background: rgba(159,220,245,.12); color: var(--ciano); }
+  .legenda { display: flex; gap: 14px; font-size: 12px; color: var(--txt2); margin-top: 6px; }
+  .legenda span { display: inline-flex; align-items: center; gap: 6px; }
+  .lg-line { width: 16px; height: 2.5px; background: var(--ouro); border-radius: 2px; }
+  .lg-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lilas); opacity: .7; }
+  .lg-dash { width: 16px; height: 0; border-top: 2px dashed var(--ciano); }
+
+  .mini { display: flex; flex-direction: column; gap: 6px; }
+  .mini .k { font-size: 12px; color: var(--txt2); letter-spacing: .04em; }
+  .mini .v { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .mini .v small { font-size: 14px; color: var(--txt2); font-weight: 400; margin-left: 3px; }
+  .mini .x { font-size: 12.5px; color: var(--txt3); }
+  .mini .sp { height: 34px; margin-top: 4px; }
+  .barra { height: 8px; border-radius: 999px; background: rgba(255,255,255,.06); overflow: hidden; margin-top: 6px; }
+  .barra i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--ciano), var(--lilas)); }
+
+  .eq { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; gap: 10px; margin-top: 10px; text-align: center; }
+  .eq .b { background: var(--sup); border: 1px solid var(--borda); border-radius: 14px; padding: 12px 6px; }
+  .eq .b .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .eq .b .k { font-size: 11px; color: var(--txt3); margin-top: 2px; }
+  .eq .op { color: var(--txt3); font-size: 18px; }
+  .eq .o .v { color: var(--ouro); }
+  .nota { margin-top: 12px; font-size: 11.5px; color: var(--txt3); line-height: 1.45; }
+  .heat-leg { display: flex; gap: 10px; align-items: center; font-size: 11.5px; color: var(--txt3); margin-top: 10px; }
+  .heat-leg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 4px; vertical-align: -1px; }
+  .conquistas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+  .conq { border-radius: 14px; padding: 12px; background: var(--sup); border: 1px solid var(--borda); text-align: center; font-size: 12px; color: var(--txt2); }
+  .conq .i { font-size: 22px; margin-bottom: 4px; color: var(--ouro); filter: drop-shadow(0 0 8px rgba(242,213,143,.5)); }
+  .conq.off { opacity: .35; } .conq.off .i { color: var(--txt3); filter: none; }
+
+  /* ---- dock do chat ---- */
+  .dock { position: fixed; right: 24px; bottom: 24px; z-index: 50; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+  .painel { width: 380px; height: 520px; display: none; flex-direction: column; border-radius: 22px; overflow: hidden;
+    background: rgba(8,10,20,.92); border: 1px solid rgba(159,220,245,.3); backdrop-filter: blur(16px); box-shadow: 0 30px 70px rgba(0,0,0,.6), 0 0 40px rgba(159,220,245,.08); }
+  .painel.on { display: flex; animation: entra .25s ease; }
+  .painel-h { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--borda); }
+  .av { width: 42px; height: 42px; border-radius: 50%; background: url(../arte/natty-fit.webp) 50% 6% / 260% auto no-repeat, var(--preto); border: 2px solid var(--ouro); box-shadow: 0 0 14px rgba(242,213,143,.4); flex: none; }
+  .painel-h b { font-weight: 600; } .painel-h .s { font-size: 11.5px; color: var(--bom); }
+  .log { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 14px; overflow-y: auto; }
+  .sug { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 14px 8px; }
+  .sug button { background: var(--sup); border: 1px solid var(--borda); color: var(--txt2); border-radius: 999px; padding: 5px 10px; font: 12px var(--font); cursor: pointer; }
+  form { display: flex; gap: 8px; margin: 0 12px 12px; background: var(--sup2); border: 1px solid var(--borda); border-radius: 14px; padding: 6px; }
+  form input { flex: 1; background: none; border: 0; color: var(--txt); font: 14px var(--font); padding: 8px 10px; outline: none; }
+  form button { background: var(--ciano); color: var(--preto); border: 0; border-radius: 10px; padding: 0 14px; font: 600 13px var(--font); cursor: pointer; }
+  .fab { width: 66px; height: 66px; border-radius: 50%; cursor: pointer; border: 0; padding: 0; position: relative;
+    background: url(../arte/natty-fit.webp) 50% 6% / 260% auto no-repeat, var(--preto); box-shadow: 0 0 0 2px var(--ouro), 0 0 30px rgba(242,213,143,.45); }
+  .fab::after { content: '2'; position: absolute; right: -2px; top: -2px; width: 20px; height: 20px; border-radius: 50%; background: var(--ciano); color: var(--preto); font: 700 11px var(--font); display: grid; place-items: center; }
+  .fab.lido::after { display: none; }
+  .toast { position: fixed; left: 50%; top: 22px; transform: translate(-50%, -20px); background: rgba(10,11,20,.95); border: 1px solid rgba(242,213,143,.35); border-radius: 14px; padding: 12px 16px; font-size: 13.5px; opacity: 0; transition: .25s; z-index: 60; }
+  .toast.on { transform: translate(-50%, 0); opacity: 1; }
+  .tag { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 11px; color: var(--txt3); background: rgba(0,0,0,.6); padding: 4px 10px; border-radius: 999px; z-index: 40; }
+</style>
+</head>
+<body>
+<div class="estrelas"></div>
+<div class="wrap">
+  <nav>
+    <div class="logo">Natty <span>Fit</span></div>
+    <div class="tabs"><a class="on">Hoje</a><a>Histórico</a><a>Metas</a><a class="em-breve" title="em breve">Treinos</a><a class="em-breve" title="em breve">Medidas</a></div>
+    <div class="nav-d"><button class="ic" id="salvar" title="Salvar backup">◆</button><button class="ic" title="Exportar">⇩</button><button class="ic" title="Perfil e tratamento">⚙</button></div>
+  </nav>
+
+  <section class="hero">
+    <div class="hero-l">
+      <div class="ola" id="ola"></div>
+      <div class="rotulo">Peso · média de 7 dias</div>
+      <div class="grande" id="grande"></div>
+      <div class="chips" id="chips"></div>
+
+      <div class="jornada">
+        <div class="jornada-h"><span>Início <b id="jIni"></b></span><span id="jPct"></span><span>Meta <b id="jMeta"></b></span></div>
+        <div class="trilho" id="trilho"></div>
+      </div>
+
+      <div class="previsao">
+        <div><div class="rotulo" style="margin:0 0 4px">Meta prevista</div><div class="d" id="pData"></div></div>
+        <div class="t" id="pTxt"></div>
+      </div>
+    </div>
+    <div class="hero-r">
+      <div class="halo"></div>
+      <img src="../arte/natty-fit.webp" alt="Natty, robô assistente, em roupa de academia">
+      <div class="balao">
+        <div class="quem">Natty</div>
+        <div id="balaoTxt"></div>
+        <div class="acao"><button data-t="comi 650 kcal jantar">Registrar jantar</button><button data-t="como estou?">Resumo</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bento">
+    <div class="holo c3 mini"><div class="k">Na semana</div><div class="v" id="mSem"></div><div class="x">média vs 7 dias atrás</div><div class="sp" id="sp1"></div></div>
+    <div class="holo c3 mini"><div class="k">Calorias hoje</div><div class="v" id="mKcal"></div><div class="barra"><i id="mKcalB"></i></div><div class="x" id="mKcalX"></div></div>
+    <div class="holo c3 mini"><div class="k">Sequência</div><div class="v" id="mSeq"></div><div class="x">dias seguidos registrando</div></div>
+    <div class="holo c3 mini"><div class="k">Dias na meta · 30d</div><div class="v" id="mAder"></div><div class="barra"><i id="mAderB"></i></div><div class="x">kcal até a meta + 100</div></div>
+
+    <div class="holo c12">
+      <div class="holo-h">
+        <div><h3>Evolução do peso</h3>
+          <div class="legenda"><span><i class="lg-line"></i>Média 7 dias</span><span><i class="lg-dot"></i>Pesagem do dia</span><span><i class="lg-dash"></i>Projeção · faixa otimista ↔ cautelosa</span></div></div>
+        <div class="seg" id="seg"><button data-j="30">30d</button><button data-j="90" class="on">90d</button><button data-j="140">Tudo</button></div>
+      </div>
+      <div id="gPeso"></div>
+    </div>
+
+    <div class="holo c8">
+      <div class="holo-h"><div><h3>Calorias · últimos 30 dias</h3><div class="sub">Ciano = dia útil · lilás = fim de semana · dourada = média 7d · tracejada = meta</div></div></div>
+      <div id="gKcal"></div>
+    </div>
+    <div class="holo c4">
+      <h3>Gasto estimado</h3><div class="sub">Aprendido com os seus dados</div>
+      <div class="eq">
+        <div class="b o"><div class="v" id="eG"></div><div class="k">gasto/dia</div></div><div class="op">−</div>
+        <div class="b"><div class="v" id="eI"></div><div class="k">ingestão 28d</div></div><div class="op">=</div>
+        <div class="b"><div class="v" id="eD" style="color:var(--ciano)"></div><div class="k">déficit</div></div>
+      </div>
+      <div class="nota">Ingestão média − variação da média de peso × 7.700 kcal/kg. Melhora a cada semana de dados.</div>
+      <div class="nota" style="color:var(--txt2)" id="eFala"></div>
+    </div>
+
+    <div class="holo c4"><h3>Por dia da semana</h3><div class="sub">Calorias médias · marca dourada = meta</div><div id="gDow" style="margin-top:14px"></div></div>
+    <div class="holo c4"><h3>Constância</h3><div class="sub">Últimas 20 semanas</div><div id="gHeat" style="margin-top:14px"></div>
+      <div class="heat-leg"><span><i style="background:rgba(255,255,255,.05)"></i>nada</span><span><i style="background:rgba(242,213,143,.38)"></i>parcial</span><span><i style="background:var(--ouro)"></i>peso + kcal</span></div></div>
+    <div class="holo c4"><h3>Marcos</h3><div class="sub">A Natty comemora cada um</div>
+      <div class="conquistas">
+        <div class="conq"><div class="i">◆</div>−1 kg</div><div class="conq"><div class="i">◆</div>−3 kg</div><div class="conq"><div class="i">✦</div>30 dias</div>
+        <div class="conq"><div class="i">✧</div>4 semanas seguidas</div><div class="conq off"><div class="i">◆</div>−5 kg</div><div class="conq off"><div class="i">★</div>Meta</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="dock">
+  <div class="painel" id="painel">
+    <div class="painel-h"><div class="av"></div><div><b>Natty</b><div class="s">● online · aprendendo nutrição</div></div></div>
+    <div class="log" id="log"></div>
+    <div class="sug"><button data-t="peso 77,2">peso 77,2</button><button data-t="comi 650 kcal arroz e frango">comi 650 kcal</button><button data-t="salva um backup">salvar</button></div>
+    <form id="f"><input id="i" placeholder="Fale com a Natty…" autocomplete="off"><button>Enviar</button></form>
+  </div>
+  <button class="fab" id="fab" aria-label="Abrir chat com a Natty"></button>
+</div>
+<div class="toast" id="toast"></div>
+<div class="tag">MOCKUP · dados fictícios · Variação B — Holograma</div>
+
+<script src="comum.js"></script>
+<script>
+  const { stats: S, fmt, fmtData } = NF;
+  const $ = id => document.getElementById(id);
+  $('ola').innerHTML = `Boa tarde, <em>mestre</em>. ${fmtData(new Date('2026-11-30T12:00'), { weekday: 'long', day: '2-digit', month: 'long' })}.`;
+  $('grande').innerHTML = `${fmt(S.mediaHoje)}<small>kg</small>`;
+  $('chips').innerHTML = `<span class="chip bom">semana <b>−${fmt(Math.abs(S.varSemana))} kg</b></span><span class="chip">total <b>−${fmt(S.perdido)} kg</b></span><span class="chip">pesagem hoje <b>${fmt(S.pesoHoje)}</b></span><span class="chip">ritmo <b>${fmt(-S.ritmoSemana, 2)} kg/sem</b></span>`;
+  $('jIni').textContent = fmt(S.inicio) + ' kg'; $('jMeta').textContent = fmt(S.META_PESO) + ' kg';
+  $('jPct').innerHTML = `<b style="color:var(--ouro)">${Math.round(S.progresso * 100)}%</b> do caminho`;
+  const tri = $('trilho'), pos = v => (S.inicio - v) / (S.inicio - S.META_PESO) * 100;
+  tri.innerHTML = `<div class="p" style="width:${S.progresso * 100}%"></div>`;
+  for (let k = Math.floor(S.inicio) - 1; k > S.META_PESO; k -= 2) tri.insertAdjacentHTML('beforeend', `<div class="marco ${S.mediaHoje <= k ? 'ok' : ''}" style="left:${pos(k)}%"><span>${k}</span></div>`);
+  tri.insertAdjacentHTML('beforeend', `<div class="eu" style="left:${S.progresso * 100}%"></div>`);
+  $('pData').textContent = fmtData(S.dataMeta, { day: '2-digit', month: 'short', year: 'numeric' });
+  $('pTxt').innerHTML = `Faixa provável entre <b style="color:var(--txt)">${fmtData(S.dataMetaOtim)}</b> e <b style="color:var(--txt)">${fmtData(S.dataMetaPess)}</b>, no ritmo das últimas 4 semanas. Eu recalculo a cada registro.`;
+  $('balaoTxt').innerHTML = `A média da semana desceu <b>${fmt(Math.abs(S.varSemana))} kg</b>. Isso é um bom sinal, e eu gostei. Ainda faltam as calorias do jantar, mestre.`;
+  $('mSem').innerHTML = `−${fmt(Math.abs(S.varSemana))}<small>kg</small>`;
+  $('mKcal').innerHTML = `${S.kcalHoje.toLocaleString('pt-BR')}<small>/ ${S.META_KCAL.toLocaleString('pt-BR')}</small>`;
+  $('mKcalB').style.width = (S.kcalHoje / S.META_KCAL * 100) + '%';
+  $('mKcalX').textContent = `restam ${(S.META_KCAL - S.kcalHoje).toLocaleString('pt-BR')} kcal`;
+  $('mSeq').innerHTML = `${S.seq}<small>dias</small>`;
+  $('mAder').innerHTML = `${S.aderencia}<small>%</small>`; $('mAderB').style.width = S.aderencia + '%';
+  $('eG').textContent = S.gasto.toLocaleString('pt-BR'); $('eI').textContent = Math.round(S.kcal28).toLocaleString('pt-BR'); $('eD').textContent = Math.round(S.deficit).toLocaleString('pt-BR');
+  $('eFala').innerHTML = `“Seu corpo gasta mais ou menos ${S.gasto.toLocaleString('pt-BR')} kcal por dia. Descobri isso só olhando os números. Estou orgulhosa, acho.”`;
+
+  let jan = 90;
+  const desenhar = () => { NF.graficoPeso($('gPeso'), { janela: jan, altura: 330 }); NF.graficoKcal($('gKcal'), { altura: 230 }); NF.spark($('sp1'), 'media', 21); NF.graficoSemana($('gDow')); NF.mapaConstancia($('gHeat')); };
+  $('seg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; jan = +b.dataset.j; document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b)); NF.graficoPeso($('gPeso'), { janela: jan, altura: 330 }); });
+  addEventListener('resize', desenhar); desenhar();
+
+  const add = NF.chat($('log'), $('f'), $('i'));
+  add('natty', `Bom dia, mestre. Média da semana: <b>${fmt(S.mediaHoje)} kg</b>.`);
+  add('natty', `Faltam as calorias do jantar. Quer registrar agora?`);
+  const abrir = () => { $('painel').classList.add('on'); $('fab').classList.add('lido'); $('i').focus(); };
+  $('fab').onclick = () => $('painel').classList.contains('on') ? $('painel').classList.remove('on') : abrir();
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { abrir(); $('i').value = b.dataset.t; $('f').requestSubmit(); });
+  $('salvar').onclick = () => { $('toast').textContent = `◆ Backup guardado: natty-fit-2026-11-30.db · ${S.registros} dias`; $('toast').classList.add('on'); setTimeout(() => $('toast').classList.remove('on'), 2600); };
+</script>
+</body>
+</html>
