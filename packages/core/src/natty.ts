@@ -7,7 +7,7 @@ import { deISO, hoje as hojeISO } from './datas.ts';
 import { aplicar, falas, type Sorteio } from './falas.ts';
 import { formatar as f } from './numeros.ts';
 import { interpretar, type Intencao } from './parser.ts';
-import { montarPrompt, type FilaDeCerebros, type MensagemChat } from './cerebro.ts';
+import { lancamentos, montarPrompt, type FilaDeCerebros, type MensagemChat } from './cerebro.ts';
 import { completa, descreverRefeicao, perguntarPendencias, resolverTodos, responderPendente, type Memoria } from './refeicao.ts';
 import { resolverItem, type ItemResolvido } from './alimentos/index.ts';
 import type { Armazem, DataISO, Perfil, Registro } from './tipos.ts';
@@ -37,7 +37,10 @@ export interface OpcoesConversa {
 
 /** Intenções que as regras resolvem sozinhas; o resto pode ir para o cérebro. */
 /** Com IA ligada, só estes ficam com as regras (exatos ou de segurança); o resto a IA conduz. */
-const SO_REGRAS = new Set<Intencao['tipo']>(['peso', 'kcal', 'backup', 'medico', 'cuidado']);
+const SO_REGRAS = new Set<Intencao['tipo']>(['backup', 'medico', 'cuidado']);
+/** Peso e kcal ficam com as regras só em comando curto ("peso 74,5", "1800 kcal"); numa frase maior, a IA lê o resto. */
+const COMANDO_EXATO = new Set<Intencao['tipo']>(['peso', 'kcal']);
+const comandoCurto = (texto: string) => texto.trim().split(/\s+/).length <= 5;
 
 /** Texto para a IA sobre o que a TACO respondeu. */
 function textoConsulta(itens: ItemResolvido[]): string {
@@ -65,19 +68,21 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
   let usado: Resposta['cerebro'];
   let pulados: Resposta['pulados'];
   const mem = opcoes.memoria;
+  const ignoradas: string[] = [];
+  let jaRespondeuPendente = false;
 
-  /** Registra uma refeição já resolvida (só itens certos) ou guarda a pendência e pergunta. */
+  /**
+   * Registra na hora os itens certos; os duvidosos viram pendência. Várias refeições no mesmo turno
+   * (almoço + jantar) juntam as dúvidas numa pergunta só, em vez de uma apagar a outra.
+   */
+  const duvidas: ItemResolvido[] = [];
+  /** dias que mudaram por kcal e ainda não tiveram o total mostrado */
+  const totais = new Set<DataISO>();
+  let dataDuvidas: DataISO | undefined;
   const refeicao = async (data: DataISO, itens: ItemResolvido[]) => {
     const certos = itens.filter((i): i is Extract<ItemResolvido, { ok: true }> => i.ok && i.certeza);
-    const pronta = completa(itens);
-    if (!pronta && mem) {
-      mem.pendente = { data, itens };
-      const parcial = certos.length ? `Já tenho:\n${descreverRefeicao(certos)}\n\n` : '';
-      msgs.push(`${parcial}Para fechar a conta, {t}:\n${perguntarPendencias(itens)}`);
-      return;
-    }
-    if (mem) delete mem.pendente;
-    if (!certos.length) { msgs.push(perguntarPendencias(itens)); return; }
+    if (!completa(itens)) { duvidas.push(...itens.filter(i => !(i.ok && i.certeza))); dataDuvidas ??= data; }
+    if (!certos.length) return;
     const r = doDia(data);
     const total = certos.reduce((a, i) => a + i.kcal, 0);
     r.kcal = (r.kcal ?? 0) + total;
@@ -91,24 +96,25 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
     await armazem.salvar(r); alteradas.push(data);
     regs = await armazem.listar();
     let m = `Registrado${data !== hoje ? ` em ${dataCurta(data)}` : ''}, {t}:\n${descreverRefeicao(certos)}`;
+    totais.delete(data); // esta mensagem já mostra o total do dia
     if (data === hoje) m += `\nHoje: **${Math.round(r.kcal).toLocaleString('pt-BR')} kcal**${perfil.metaKcal ? ` de ${perfil.metaKcal.toLocaleString('pt-BR')}` : ''}.`;
     msgs.push(m);
-    if (!pronta) msgs.push(perguntarPendencias(itens));
   };
 
   // Resposta a uma refeição pendente ("4 colheres", "sim", "porção", "não")
   if (mem?.pendente && intencoes.every(i => CONVERSA_SOLTA.has(i.tipo))) {
     const passo = responderPendente(texto, mem.pendente);
     if (passo.tipo === 'cancelado') { delete mem.pendente; msgs.push('Tudo bem, {t}. Descartei essa refeição.'); intencoes = []; }
-    else if (passo.tipo === 'atualizado') { await refeicao(mem.pendente.data, passo.itens); intencoes = []; }
+    else if (passo.tipo === 'atualizado') { await refeicao(mem.pendente.data, passo.itens); intencoes = []; jaRespondeuPendente = true; }
   }
 
   // Com IA ligada, ela conduz a conversa; as regras ficam com os comandos exatos e a segurança.
-  if (opcoes.cerebro && intencoes.length && intencoes.every(i => !SO_REGRAS.has(i.tipo))) {
+  const dasRegras = (i: Intencao) => SO_REGRAS.has(i.tipo) || (COMANDO_EXATO.has(i.tipo) && comandoCurto(texto));
+  if (opcoes.cerebro && intencoes.length && !intencoes.some(dasRegras)) {
     try {
       const resumoAgora = calcResumo(regs, perfil, hoje);
       const pendente = mem?.pendente ? `Data ${mem.pendente.data}.\n${perguntarPendencias(mem.pendente.itens)}` : undefined;
-      const base = { perfil, resumo: resumoAgora, hoje, historico: opcoes.historico, pendente };
+      const base = { perfil, resumo: resumoAgora, hoje, historico: opcoes.historico, pendente, registroHoje: regs.find(x => x.data === hoje) };
       let r = await opcoes.cerebro.pensar(montarPrompt(texto, base), hoje, opcoes.sinal);
       pulados = r.pulados.map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro }));
       // "consultar": o app responde com a TACO e a IA escreve a resposta final (uma rodada só).
@@ -125,7 +131,11 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
       const novas = r.resposta.acoes.flatMap((a): Intencao[] => {
         if (a.tipo === 'peso') return [{ tipo: 'peso', kg: a.kg, data: a.data ?? hoje }];
         if (a.tipo === 'refeicao') return a.itens.length ? [{ tipo: 'refeicao', itens: a.itens, data: a.data ?? hoje }] : [];
-        if (a.tipo === 'kcal') return numerosDitos.has(Math.round(a.kcal)) ? [{ tipo: 'kcal', kcal: a.kcal, data: a.data ?? hoje, modo: a.modo ?? 'somar', descricao: a.descricao }] : [];
+        if (a.tipo === 'remover') return [{ tipo: 'remover', numeros: a.numeros, data: hoje }];
+        if (a.tipo === 'kcal') {
+          if (numerosDitos.has(Math.round(a.kcal))) return [{ tipo: 'kcal', kcal: a.kcal, data: a.data ?? hoje, modo: a.modo ?? 'somar', descricao: a.descricao }];
+          ignoradas.push(`${Math.round(a.kcal)} kcal${a.descricao ? ` (${a.descricao})` : ''}`);
+        }
         return [];
       });
       if (mem?.pendente && novas.some(n => n.tipo === 'refeicao')) delete mem.pendente; // a IA mandou a refeição completa
@@ -140,7 +150,8 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
     }
   }
   const falaDoCerebro = usado != null;
-  const totais = new Map<DataISO, number>();
+  // Transparência: o que a IA pediu e o app recusou (número de calorias que a pessoa não disse).
+  if (ignoradas.length) msgs.push(`Não lancei ${ignoradas.join(', ')}: esse número não veio de você, {t}. Calorias de comida eu só tiro da tabela TACO; se você souber o valor, me diga.`);
 
   for (const it of intencoes) {
     switch (it.tipo) {
@@ -164,6 +175,9 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
         const r = doDia(it.data);
         const antes = r.kcal ?? 0;
         r.kcal = it.modo === 'definir' ? it.kcal : antes + it.kcal;
+        // vira um item, para dar para ver e apagar depois; "definir" troca o total, então os itens antigos deixam de valer
+        if (it.modo === 'definir') delete r.itens;
+        else r.itens = [...(r.itens ?? []), { nome: it.descricao?.trim() || 'calorias informadas', gramas: 0, kcal: Math.round(it.kcal), medida: 'valor informado', fonte: 'pessoa' as const }];
         if (it.descricao) {
           const item = `${it.descricao} (${Math.round(it.kcal)})`;
           r.nota = r.nota ? `${r.nota}; ${item}` : item;
@@ -173,12 +187,31 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
         let m = falas.kcalRegistrada(it.kcal, r.kcal, it.data === hoje ? perfil.metaKcal : undefined, it.modo === 'definir', sorteio);
         if (it.data !== hoje) m = `(${dataCurta(it.data)}) ${m}`;
         // Com o cérebro, a fala é dele; no fim acrescento só o total de cada dia (contas do core).
-        if (falaDoCerebro) totais.set(it.data, r.kcal); else msgs.push(m);
+        if (falaDoCerebro) totais.add(it.data); else msgs.push(m);
         break;
       }
       case 'refeicao':
         await refeicao(it.data, resolverTodos(it.itens));
         break;
+      case 'remover': {
+        const r = doDia(it.data);
+        const lista = lancamentos(r);
+        const alvo = lista.filter(l => it.numeros.includes(l.n));
+        const faltam = it.numeros.filter(n => !lista.some(l => l.n === n));
+        if (!alvo.length) { msgs.push(`Não achei ${faltam.length > 1 ? 'esses lançamentos' : 'esse lançamento'} na lista de hoje, {t}. Nada foi apagado.`); break; }
+        const indices = new Set(alvo.flatMap(l => (l.indice != null ? [l.indice] : [])));
+        r.itens = (r.itens ?? []).filter((_, i) => !indices.has(i));
+        if (!r.itens.length) delete r.itens;
+        const kcal = Math.max(0, Math.round((r.kcal ?? 0) - alvo.reduce((a, l) => a + l.kcal, 0)));
+        if (kcal > 0) r.kcal = kcal; else delete r.kcal;
+        await armazem.salvar(r); alteradas.push(it.data);
+        regs = await armazem.listar();
+        let m = `Apaguei, {t}:\n${alvo.map(l => `• ${l.nome.replace(/ \(anotação:.*$/, '')}: **${l.kcal} kcal**`).join('\n')}`;
+        if (faltam.length) m += `\n(Não achei: ${faltam.join(', ')}.)`;
+        m += `\nHoje: **${Math.round(r.kcal ?? 0).toLocaleString('pt-BR')} kcal**${perfil.metaKcal ? ` de ${perfil.metaKcal.toLocaleString('pt-BR')}` : ''}.`;
+        msgs.push(m);
+        break;
+      }
       case 'resumo': {
         const s = calcResumo(regs, perfil, hoje);
         msgs.push(falas.resumo({
@@ -200,7 +233,13 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
       default: msgs.push(falas.desconhecido(sorteio));
     }
   }
-  for (const [d, kcal] of totais) {
+  if (mem) {
+    if (duvidas.length && dataDuvidas) mem.pendente = { data: dataDuvidas, itens: duvidas };
+    else if (intencoes.some(i => i.tipo === 'refeicao') || jaRespondeuPendente) delete mem.pendente;
+  }
+  if (duvidas.length) msgs.push(`Para fechar a conta, {t}:\n${[...new Set(perguntarPendencias(duvidas).split('\n'))].join('\n')}`);
+  for (const d of totais) {
+    const kcal = regs.find(x => x.data === d)?.kcal ?? 0;
     msgs.push(`Total de ${dataCurta(d)}: **${Math.round(kcal).toLocaleString('pt-BR')} kcal**${d === hoje && perfil.metaKcal ? ` de ${perfil.metaKcal.toLocaleString('pt-BR')}` : ''}.`);
   }
   if (alteradas.length) acoes.push({ tipo: 'atualizou', datas: alteradas });

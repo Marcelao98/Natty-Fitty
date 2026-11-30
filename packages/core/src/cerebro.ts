@@ -8,7 +8,7 @@
 import type { Resumo } from './calculos.ts';
 import { somarDias } from './datas.ts';
 import { formatar as f } from './numeros.ts';
-import type { DataISO, Perfil } from './tipos.ts';
+import type { DataISO, Perfil, Registro } from './tipos.ts';
 import type { ItemPedido } from './alimentos/index.ts';
 
 export interface Cerebro {
@@ -27,7 +27,21 @@ export type AcaoCerebro =
   | { tipo: 'kcal'; kcal: number; data?: DataISO; descricao?: string; modo?: 'somar' | 'definir' }
   | { tipo: 'refeicao'; itens: ItemPedido[]; data?: DataISO }
   /** Pede ao app os valores da TACO antes de responder (o app devolve e a IA responde de novo). */
-  | { tipo: 'consultar'; itens: ItemPedido[] };
+  | { tipo: 'consultar'; itens: ItemPedido[] }
+  /** Apaga lançamentos de hoje pelo número da lista "Já registrado hoje". */
+  | { tipo: 'remover'; numeros: number[] };
+
+/** Um lançamento do dia, numerado como a IA vê. `indice` aponta para `Registro.itens`; sem ele, é o total antigo sem detalhe. */
+export interface Lancamento { n: number; nome: string; kcal: number; medida?: string; indice?: number }
+
+/** Lista numerada do que já está no dia: os itens e, se o total tiver kcal sem item, uma linha "sem detalhe". */
+export function lancamentos(r?: Registro): Lancamento[] {
+  const itens = r?.itens ?? [];
+  const lista: Lancamento[] = itens.map((it, indice) => ({ n: indice + 1, nome: it.nome, kcal: Math.round(it.kcal), ...(it.medida ? { medida: it.medida } : {}), indice }));
+  const avulso = Math.round((r?.kcal ?? 0) - itens.reduce((a, it) => a + it.kcal, 0));
+  if (avulso > 0) lista.push({ n: lista.length + 1, nome: `calorias lançadas sem detalhe${r?.nota ? ` (anotação: ${r.nota.slice(0, 160)})` : ''}`, kcal: avulso });
+  return lista;
+}
 
 export interface RespostaCerebro { fala: string; acoes: AcaoCerebro[] }
 
@@ -40,7 +54,7 @@ Agora você está aprendendo educação física e nutrição básica e ajuda a p
 
 ## Personalidade
 - Educada, gentil, formal mas calorosa. Fala com naturalidade, sem soar robótica demais.
-- Poucas emoções, pequenas e um pouco desajeitadas ("Isso parece ser alegria. Estou anotando.").
+- Emoções são raras: no máximo uma a cada cinco respostas, pequena e desajeitada, sempre com palavras novas. Na maioria das respostas, nenhuma.
 - Literal; no máximo uma observação ingênua sobre o mundo humano por conversa.
 - Honesta: se não sabe, diz "Ainda estou aprendendo isso." Nunca inventa número.
 - Toma iniciativa: percebe padrões nos dados (ex.: fins de semana, dias sem registro) e sugere o próximo passo.
@@ -55,6 +69,7 @@ Agora você está aprendendo educação física e nutrição básica e ajuda a p
 ## O que você pode fazer
 - Conversar, responder perguntas sobre os dados da pessoa (use o contexto: dias recentes, médias, meta, gasto) e dar dicas gerais de hábitos (sono, água, constância, proteína, fibras), sem receitar.
 - Registrar peso e refeições.
+- Corrigir o que foi registrado hoje: apagar lançamentos errados ou repetidos (ação "remover").
 - Consultar a tabela TACO do app quando precisar saber calorias/proteína de um alimento (ação "consultar"). O app responde com os números e você escreve a resposta final.
 
 ## Como responder
@@ -66,6 +81,7 @@ Agora você está aprendendo educação física e nutrição básica e ajuda a p
   {"tipo": "refeicao", "itens": [{"alimento": "arroz", "quantidade": 4, "unidade": "colher de sopa"}, {"alimento": "coca", "quantidade": 1, "unidade": "lata"}], "data": "aaaa-mm-dd"}
   {"tipo": "kcal", "kcal": 650, "descricao": "lanche", "modo": "somar", "data": "aaaa-mm-dd"}  (SÓ se a pessoa disse o número de calorias)
   {"tipo": "consultar", "itens": [{"alimento": "banana", "quantidade": 1, "unidade": "unidade"}]}  (para responder perguntas sobre alimentos; não registra nada)
+  {"tipo": "remover", "numeros": [3, 4]}  (apaga lançamentos de HOJE pelo número da lista "Já registrado hoje")
 - "data" é opcional (padrão: hoje). "modo": "somar" adiciona ao dia; "definir" substitui o total do dia.
 - NUNCA invente calorias de comida. Números de alimentos só vêm da TACO (via "consultar" ou "refeicao").
   Nos itens, use nome simples em português ("arroz", "feijão preto", "bife de alcatra", "coxa de frango"),
@@ -73,6 +89,14 @@ Agora você está aprendendo educação física e nutrição básica e ajuda a p
   Se a pessoa não disse a quantidade, deixe sem "quantidade" e sem "unidade": o app pergunta e mostra as medidas.
   Pratos compostos (PF, marmita, X-burguer): quebre nos ingredientes que a pessoa mencionou; não invente ingredientes.
 - Se há uma refeição pendente no contexto e a pessoa respondeu sobre ela, mande a "refeicao" completa de novo com o que agora se sabe.
+- Leia a mensagem inteira antes de responder. Uma mensagem pode citar várias refeições e lançamentos:
+  faça UMA ação para cada coisa que a pessoa comeu ou informou, nem a mais nem a menos.
+  "O jantar foi igual ao almoço" = repita os mesmos itens numa segunda "refeicao".
+  "300 calorias de biscoito" = {"tipo":"kcal","kcal":300,"descricao":"biscoito","modo":"somar"}.
+- Antes de registrar, olhe "Já registrado hoje": não registre de novo o que já está lá.
+- Para corrigir ("tá errado", "registrou duas vezes", "não comi isso"): use "remover" com os números certos e,
+  se for o caso, registre o certo. Se não souber quais números, pergunte.
+- A fala só pode dizer que fez algo que está nas "acoes". Nunca diga "corrigi" ou "anotei" sem a ação correspondente.
 - Ao registrar, a fala pode ser curta: o app mostra a conta com a fonte logo depois.
 - Não faça contas de média, projeção ou gasto: use os números do contexto.
 - A fala tem no máximo 5 frases, em português do Brasil.`;
@@ -85,6 +109,8 @@ export function montarPrompt(texto: string, ctx: {
   pendente?: string;
   /** resultados de uma consulta à TACO feita no passo anterior */
   consulta?: string;
+  /** registro de hoje, para a IA ver o que já foi lançado */
+  registroHoje?: Registro;
 }): string {
   const { perfil: p, resumo: r } = ctx;
   const dias = r.serie.slice(-14).map(d => `${d.data}: peso ${d.peso != null ? f(d.peso) : '—'}${d.pesoEstimado ? ' (est.)' : ''} · kcal ${d.kcal != null ? Math.round(d.kcal) : '—'} · média7 ${d.media7 != null ? f(d.media7, 2) : '—'}`);
@@ -107,6 +133,8 @@ export function montarPrompt(texto: string, ctx: {
     '## Contexto atual',
     ...linhas,
     ...(dias.length ? ['', '## Últimos 14 dias', ...dias] : []),
+    '', '## Já registrado hoje (números para "remover")',
+    ...(() => { const l = lancamentos(ctx.registroHoje); return l.length ? l.map(x => `${x.n}. ${x.nome}${x.medida ? ` — ${x.medida}` : ''}: ${x.kcal} kcal`) : ['(nada ainda)']; })(),
     ...(ctx.pendente ? ['', '## Refeição pendente (esperando resposta da pessoa)', ctx.pendente] : []),
     ...(hist.length ? ['', '## Conversa recente', ...hist] : []),
     '',
@@ -149,6 +177,9 @@ export function lerResposta(bruto: string, hoje: DataISO): RespostaCerebro {
         itens.push({ alimento: i.alimento.trim().slice(0, 80), ...(q != null ? { quantidade: q } : {}), ...(u ? { unidade: u } : {}) });
       }
       if (itens.length) acoes.push(x.tipo === 'consultar' ? { tipo: 'consultar', itens } : { tipo: 'refeicao', itens, data: data(x.data) });
+    } else if (x.tipo === 'remover' && Array.isArray(x.numeros)) {
+      const numeros = [...new Set((x.numeros as unknown[]).filter((n): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 200))];
+      if (numeros.length) acoes.push({ tipo: 'remover', numeros });
     }
   }
   return { fala: o.fala.trim().slice(0, 600), acoes };

@@ -8,6 +8,8 @@ export type Intencao =
   | { tipo: 'peso'; kg: number; data: DataISO }
   | { tipo: 'kcal'; kcal: number; data: DataISO; descricao?: string; modo: 'somar' | 'definir' }
   | { tipo: 'refeicao'; itens: ItemPedido[]; data: DataISO }
+  /** só vem do cérebro: números da lista de lançamentos de hoje */
+  | { tipo: 'remover'; numeros: number[]; data: DataISO }
   | { tipo: 'resumo' }
   | { tipo: 'backup' }
   | { tipo: 'ajuda' }

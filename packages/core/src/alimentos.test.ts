@@ -46,13 +46,14 @@ describe('refeição em vários turnos', () => {
     const memoria: Memoria = {};
     const r1 = await conversar('almocei arroz e uma coca lata', a, { hoje: H, memoria });
     expect(r1.mensagens.join('\n')).toMatch(/Arroz, tipo 1, cozido: quanto\?/);
-    expect(await a.listar()).toEqual([]);
+    // o que é certo (a coca) entra na hora; só o arroz fica esperando
+    expect((await a.listar())[0]!.itens?.map(i => i.nome)).toEqual(['Refrigerante, tipo cola']);
     const r2 = await conversar('4 colheres', a, { hoje: H, memoria });
-    expect(r2.mensagens[0]).toMatch(/Total: \*\*245 kcal\*\*. Fonte: TACO/);
+    expect(r2.mensagens[0]).toMatch(/Arroz, tipo 1, cozido[\s\S]*Fonte: TACO[\s\S]*Hoje: \*\*245 kcal/);
     expect(memoria.pendente).toBeUndefined();
     const [reg] = await a.listar();
     expect(reg).toMatchObject({ kcal: 245 });
-    expect(reg!.itens?.map(i => i.nome)).toEqual(['Arroz, tipo 1, cozido', 'Refrigerante, tipo cola']);
+    expect(reg!.itens?.map(i => i.nome)).toEqual(['Refrigerante, tipo cola', 'Arroz, tipo 1, cozido']);
   });
   it('confirmação de alimento duvidoso e cancelamento', async () => {
     const a = new ArmazemMemoria();

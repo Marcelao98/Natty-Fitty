@@ -58,6 +58,17 @@ const PADRAO_IBGE: Record<string, string> = {
 const chave = (s: string) => tokens(s).join(' ');
 const PADRAO_TACO_N = new Map(Object.entries(PADRAO_TACO).map(([k, v]) => [chave(k), v]));
 const PADRAO_IBGE_N = new Map(Object.entries(PADRAO_IBGE).map(([k, v]) => [chave(k), v]));
+const PREPARO_PEDIDO = /^(cozid[oa]|grelhad[oa]|assad[oa]|fervid[oa]|cru|crua)$/;
+/** Padrão do nome, aceitando o preparo junto quando ele bate com o padrão ("batata cozida" → batata inglesa cozida). */
+function padraoDe(q: string[]): string | undefined {
+  const exato = PADRAO_TACO_N.get(q.join(' '));
+  if (exato) return exato;
+  const preparos = q.filter(w => PREPARO_PEDIDO.test(w));
+  if (!preparos.length) return undefined;
+  const base = PADRAO_TACO_N.get(q.filter(w => !PREPARO_PEDIDO.test(w)).join(' '));
+  const raiz = (w: string) => (w.startsWith('cru') ? 'cru' : w.slice(0, -1)); // cozida → cozid
+  return base && preparos.every(w => sa(base).includes(raiz(w))) ? base : undefined;
+}
 /** "bife de alcatra" → "carne bovina alcatra" (o corte manda; "bife" é só o formato). */
 const expandir = (consulta: string) => {
   const t = tokens(consulta);
@@ -76,7 +87,7 @@ const TACO_TOK = TACO.map(a => ({ a, t: tokens(a.nome), s: sa(a.nome) }));
 export function buscarTaco(consulta: string, limite = 5): AlimentoTaco[] {
   const q = expandir(consulta);
   if (!q.length) return [];
-  const padrao = PADRAO_TACO_N.get(q.join(' '));
+  const padrao = padraoDe(q);
   const fixo = padrao ? TACO.find(a => a.nome === padrao) : undefined;
   const pontuados = TACO_TOK.map(({ a, t, s }) => {
     const acertos = q.filter(w => t.some(x => x === w || (w.length >= 4 && x.startsWith(w)))).length;
@@ -169,7 +180,7 @@ const PREPAROS = /^(cozid|grelhad|assad|refogad|frit|crua?|cozido10minuto|inteir
 /** A escolha é segura quando veio da lista de padrões ou quando o nome da TACO não traz nada além do que foi pedido. */
 export function correspondenciaSegura(consulta: string, taco: AlimentoTaco): boolean {
   const q = expandir(consulta);
-  if (PADRAO_TACO_N.get(q.join(' ')) === taco.nome) return true;
+  if (padraoDe(q) === taco.nome) return true;
   const extras = tokens(taco.nome).filter(t => !q.some(w => t === w || (w.length >= 4 && t.startsWith(w))) && !PREPAROS.test(t));
   return extras.length === 0;
 }

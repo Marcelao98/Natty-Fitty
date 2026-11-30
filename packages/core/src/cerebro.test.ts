@@ -122,6 +122,58 @@ describe('conversa com cérebro', () => {
     expect(p).toMatch(/500 kcal de uma meta de 1900/);
     expect(p).toMatch(/Pessoa: antes/);
   });
+
+  // O caso real: 3 lançamentos antigos de 170 kcal sem detalhe + o almoço registrado em dobro por engano.
+  const diaBagunçado = () => {
+    const a = new ArmazemMemoria();
+    const item = (nome: string, kcal: number) => ({ nome, gramas: 100, kcal, fonte: 'TACO' as const });
+    void a.salvar({ data: H, kcal: 510 + 167 + 167 + 132, nota: 'amendoim', itens: [item('Arroz, tipo 1, cozido', 167), item('Arroz, tipo 1, cozido', 167), item('Laranja, pêra, crua', 132)] });
+    return a;
+  };
+
+  it('a IA vê o que já foi registrado hoje, numerado', async () => {
+    const prompts: string[] = [];
+    const fila = new FilaDeCerebros([{ id: 'c', nome: 'C', async pensar(p: string) { prompts.push(p); return json({ fala: 'Certo.', acoes: [] }); } }]);
+    await conversar('o que tem hoje?', diaBagunçado(), { hoje: H, cerebro: fila });
+    expect(prompts[0]).toMatch(/1\. Arroz, tipo 1, cozido: 167 kcal/);
+    expect(prompts[0]).toMatch(/4\. calorias lançadas sem detalhe \(anotação: amendoim\): 510 kcal/);
+  });
+
+  it('"remover" apaga de verdade, inclusive o total antigo sem detalhe', async () => {
+    const a = diaBagunçado();
+    const fila = new FilaDeCerebros([cerebroFixo('c', json({ fala: 'Apaguei o repetido e o amendoim.', acoes: [{ tipo: 'remover', numeros: [2, 4, 99] }] }))]);
+    const r = await conversar('registrou o arroz duas vezes e esse amendoim tá errado', a, { hoje: H, cerebro: fila });
+    const dia = (await a.listar())[0]!;
+    expect(dia.kcal).toBe(167 + 132);
+    expect(dia.itens!.map(i => i.nome)).toEqual(['Arroz, tipo 1, cozido', 'Laranja, pêra, crua']);
+    expect(r.mensagens.join('\n')).toMatch(/Apaguei[\s\S]*510 kcal[\s\S]*Não achei: 99[\s\S]*Hoje: \*\*299 kcal/);
+  });
+
+  it('almoço e jantar com a mesma dúvida: o certo entra na hora, uma pergunta só, e o "sim" vale para os dois', async () => {
+    const a = new ArmazemMemoria();
+    const memoria = {};
+    const almoco = [{ alimento: 'arroz', quantidade: 130, unidade: 'g' }, { alimento: 'bife de alcatra', quantidade: 100, unidade: 'g' }];
+    const fila = new FilaDeCerebros([cerebroFixo('c', json({ fala: 'Anotado.', acoes: [{ tipo: 'refeicao', itens: almoco }, { tipo: 'refeicao', itens: almoco }] }))]);
+    const r1 = await conversar('almoço 130 g de arroz e 100 de alcatra, jantar igual', a, { hoje: H, cerebro: fila, memoria });
+    expect(r1.mensagens.join('\n').match(/É isso\?/g)).toHaveLength(1);
+    expect((await a.listar())[0]!.itens?.map(i => i.nome)).toEqual(['Arroz, tipo 1, cozido', 'Arroz, tipo 1, cozido']);
+    await conversar('sim', a, { hoje: H, cerebro: fila, memoria });
+    expect((await a.listar())[0]!.itens?.filter(i => /alcatra/.test(i.nome))).toHaveLength(2);
+    expect(memoria).toEqual({});
+  });
+
+  it('calorias informadas viram item (dá para apagar) e o app avisa o que recusou', async () => {
+    const a = new ArmazemMemoria();
+    const fila = new FilaDeCerebros([cerebroFixo('c', json({ fala: 'Anotado.', acoes: [
+      { tipo: 'kcal', kcal: 300, descricao: 'biscoito frito', modo: 'somar' },
+      { tipo: 'kcal', kcal: 170, descricao: 'amendoim', modo: 'somar' },
+    ] }))]);
+    const r = await conversar('adiciona 300 calorias de biscoito frito e um punhado de amendoim', a, { hoje: H, cerebro: fila });
+    const dia = (await a.listar())[0]!;
+    expect(dia.kcal).toBe(300);
+    expect(dia.itens).toEqual([{ nome: 'biscoito frito', gramas: 0, kcal: 300, medida: 'valor informado', fonte: 'pessoa' }]);
+    expect(r.mensagens.join('\n')).toMatch(/Não lancei 170 kcal \(amendoim\)/);
+  });
 });
 
 // ---------- Benjamim falso ----------
