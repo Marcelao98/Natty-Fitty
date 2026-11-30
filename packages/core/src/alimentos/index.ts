@@ -1,0 +1,225 @@
+/**
+ * Base de alimentos: calorias SEMPRE vêm daqui, nunca de um modelo de linguagem.
+ *
+ * Fontes (reprodução permitida com citação da fonte):
+ *  - TACO — Tabela Brasileira de Composição de Alimentos, 4ª ed. rev. e ampl. NEPA/UNICAMP, Campinas, 2011.
+ *    Valores por 100 g da parte comestível.
+ *  - IBGE — Pesquisa de Orçamentos Familiares 2008-2009: Tabela de medidas referidas para os alimentos
+ *    consumidos no Brasil. Rio de Janeiro, 2011. Gramas por medida caseira.
+ */
+import tacoJson from './dados/taco.json' with { type: 'json' };
+import medidasJson from './dados/medidas.json' with { type: 'json' };
+
+export interface AlimentoTaco { id: number; nome: string; cat: string; kcal: number; prot: number | null; gord: number | null; carb: number | null; fibra: number | null }
+interface MedidaIbge { n: string; p?: string; m: Record<string, number> }
+
+export const TACO = tacoJson as AlimentoTaco[];
+const MEDIDAS = medidasJson as MedidaIbge[];
+
+export const FONTES = {
+  taco: 'TACO 4ª ed. (NEPA/UNICAMP, 2011)',
+  ibge: 'IBGE, POF 2008-2009 — medidas referidas',
+} as const;
+
+// ---------- texto ----------
+const sa = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const PARADAS = new Set(['de', 'do', 'da', 'dos', 'das', 'com', 'sem', 'e', 'a', 'o', 'os', 'as', 'um', 'uma', 'tipo', 'em', 'no', 'na', 'ao', 'etc', 'nao', 'se', 'aplica']);
+/** Singular simples: "feijões"→"feijao", "pães"→"pao", "ovos"→"ovo", "colheres"→"colher". */
+const singular = (w: string) =>
+  w.length <= 3 ? w : w.replace(/oes$|aes$/, 'ao').replace(/eses$/, 'es').replace(/res$/, 'r').replace(/ns$/, 'm').replace(/is$/, 'l').replace(/([^s])s$/, '$1');
+export const tokens = (s: string) => sa(s).split(/[^a-z0-9]+/).filter(w => w && !PARADAS.has(w)).map(singular);
+
+/**
+ * Nome do dia a dia → item exato da TACO. Só escolhe QUAL item da tabela usar
+ * (o mais comum); nenhum número sai daqui. A Natty sempre mostra o item escolhido.
+ */
+const PADRAO_TACO: Record<string, string> = {
+  arroz: 'Arroz, tipo 1, cozido', 'arroz branco': 'Arroz, tipo 1, cozido', 'arroz integral': 'Arroz, integral, cozido',
+  feijao: 'Feijão, carioca, cozido', 'feijao preto': 'Feijão, preto, cozido', 'feijao carioca': 'Feijão, carioca, cozido',
+  banana: 'Banana, prata, crua', ovo: 'Ovo, de galinha, inteiro, cozido/10minutos', 'ovo cozido': 'Ovo, de galinha, inteiro, cozido/10minutos',
+  'ovo frito': 'Ovo, de galinha, inteiro, frito', 'pao de queijo': 'Pão, de queijo, assado', pao: 'Pão, trigo, francês',
+  'pao frances': 'Pão, trigo, francês', cerveja: 'Cerveja, pilsen 2', coca: 'Refrigerante, tipo cola', 'coca cola': 'Refrigerante, tipo cola',
+  refrigerante: 'Refrigerante, tipo cola', refri: 'Refrigerante, tipo cola', guarana: 'Refrigerante, tipo guaraná',
+  cafe: 'Café, infusão 10%', frango: 'Frango, peito, sem pele, grelhado', 'peito de frango': 'Frango, peito, sem pele, grelhado',
+  bife: 'Carne, bovina, contra-filé, sem gordura, grelhado', carne: 'Carne, bovina, contra-filé, sem gordura, grelhado',
+  batata: 'Batata, inglesa, cozida', 'batata frita': 'Batata, inglesa, frita', salada: 'Alface, americana, crua', alface: 'Alface, americana, crua',
+  queijo: 'Queijo, mozarela', mussarela: 'Queijo, mozarela', 'queijo mussarela': 'Queijo, mozarela', presunto: 'Presunto, com capa de gordura',
+  tapioca: 'Tapioca, com manteiga', farofa: 'Mandioca, farofa, temperada', maca: 'Maçã, Fuji, com casca, crua', laranja: 'Laranja, pêra, crua',
+};
+/** Nome do dia a dia → nome do alimento nas medidas do IBGE. */
+const PADRAO_IBGE: Record<string, string> = {
+  arroz: 'arroz polido parboilizado', 'arroz branco': 'arroz polido parboilizado', feijao: 'feijao preto mulatinho roxo rosinha etc',
+  'feijao preto': 'feijao preto mulatinho roxo rosinha etc', 'feijao carioca': 'feijao preto mulatinho roxo rosinha etc',
+  pao: 'pao de sal', 'pao frances': 'pao de sal', bife: 'carne bovina', carne: 'carne bovina', frango: 'frango', 'peito de frango': 'frango',
+  coca: 'refrigerante de cola tradicional', 'coca cola': 'refrigerante de cola tradicional', refrigerante: 'refrigerante de cola tradicional',
+  refri: 'refrigerante de cola tradicional', guarana: 'refrigerante de guarana tradicional', ovo: 'ovo de galinha', cerveja: 'cerveja com ou sem alcool',
+  salada: 'alface', mussarela: 'queijo mussarela', queijo: 'queijo mussarela',
+};
+const chave = (s: string) => tokens(s).join(' ');
+const PADRAO_TACO_N = new Map(Object.entries(PADRAO_TACO).map(([k, v]) => [chave(k), v]));
+const PADRAO_IBGE_N = new Map(Object.entries(PADRAO_IBGE).map(([k, v]) => [chave(k), v]));
+/** "bife de alcatra" → "carne bovina alcatra" (o corte manda; "bife" é só o formato). */
+const expandir = (consulta: string) => {
+  const t = tokens(consulta);
+  return t.length > 1 && (t[0] === 'bife' || t[0] === 'file') ? ['carne', 'bovina', ...t.slice(1)] : t;
+};
+
+/** Grau de preparo preferido quando a pessoa não diz (cozido/grelhado antes de frito). */
+const bonusPreparo = (s: string) => (/cozid|grelhad|assad/.test(s) ? 1.5 : /refogad|ensopad/.test(s) ? 1 : /frit/.test(s) ? 0.3 : 0);
+const MODIFICADORES = ['condensad', 'instantane', 'achocolatad', ' po', 'desidratad', 'cristalizad', 'em calda', 'doce em', 'xarope', 'em conserva'];
+const COZIDOS = /cozid|grelhad|assad|refogad|frit|ensopad|preparad/;
+const CATS_COZIDAS = new Set(['Cereais e derivados', 'Leguminosas e derivados', 'Carnes e derivados', 'Pescados e frutos do mar', 'Ovos e derivados']);
+
+const TACO_TOK = TACO.map(a => ({ a, t: tokens(a.nome), s: sa(a.nome) }));
+
+/** Melhores alimentos da TACO para a consulta (o 1º é o escolhido). */
+export function buscarTaco(consulta: string, limite = 5): AlimentoTaco[] {
+  const q = expandir(consulta);
+  if (!q.length) return [];
+  const padrao = PADRAO_TACO_N.get(q.join(' '));
+  const fixo = padrao ? TACO.find(a => a.nome === padrao) : undefined;
+  const pontuados = TACO_TOK.map(({ a, t, s }) => {
+    const acertos = q.filter(w => t.some(x => x === w || (w.length >= 4 && x.startsWith(w)))).length;
+    if (!acertos) return null;
+    let p = acertos / q.length * 10;
+    if (t[0] === q[0]) p += 2; // "Arroz, ..." para "arroz"
+    p -= (t.length - acertos) * 0.25; // prefere nomes curtos/genéricos
+    const pediuPreparo = q.some(w => COZIDOS.test(w) || w === 'cru' || w === 'crua');
+    if (!pediuPreparo) {
+      if (CATS_COZIDAS.has(a.cat)) p += COZIDOS.test(s) ? bonusPreparo(s) : /\bcrua?\b/.test(s) ? -1.5 : 0;
+      else p += /\bcrua?\b/.test(s) ? 0.5 : 0;
+    }
+    return { a, p, acertos };
+  }).filter((x): x is { a: AlimentoTaco; p: number; acertos: number } => x != null && x.acertos >= Math.ceil(q.length / 2)
+    // Produto diferente do que foi pedido (leite → leite condensado/em pó): nunca escolhe sozinho.
+    && !MODIFICADORES.some(m => sa(x.a.nome).includes(m) && !q.some(w => m.startsWith(w))));
+  const lista = pontuados.sort((x, y) => y.p - x.p).map(x => x.a);
+  return (fixo ? [fixo, ...lista.filter(a => a !== fixo)] : lista).slice(0, limite);
+}
+
+const MED_TOK = MEDIDAS.map(m => ({ m, t: tokens(m.n + ' ' + (m.p ?? '')) }));
+
+/** Alimento do IBGE (com suas medidas) mais parecido com a consulta. */
+export function buscarMedidas(consulta: string, nomeTaco?: string): MedidaIbge | null {
+  const q = tokens(PADRAO_IBGE_N.get(chave(consulta)) ?? consulta);
+  const extra = nomeTaco ? tokens(nomeTaco) : [];
+  const preparoTaco = nomeTaco ? sa(nomeTaco) : '';
+  let melhor: { m: MedidaIbge; p: number } | null = null;
+  for (const { m, t } of MED_TOK) {
+    const ac = q.filter(w => t.some(x => x === w || (w.length >= 4 && x.startsWith(w)))).length;
+    if (!ac || ac < Math.ceil(q.length / 2)) continue;
+    let p = ac * 3 + extra.filter(w => t.includes(w)).length - t.length * 0.3;
+    if (t[0] === q[0]) p += 2;
+    if (m.p) {
+      const prep = sa(m.p);
+      const casa = (a: RegExp, b: RegExp) => a.test(preparoTaco) && b.test(prep);
+      p += casa(/cozid/, /crozid|cozid/) || casa(/grelhad/, /grelhad/) || casa(/frit/, /frit/) || casa(/assad/, /assad/) || casa(/\bcrua?\b/, /cru/) ? 0.5 : -1;
+    }
+    if (!melhor || p > melhor.p) melhor = { m, p };
+  }
+  return melhor?.m ?? null;
+}
+
+// ---------- unidades ----------
+/** Unidade falada → medidas do IBGE, em ordem de preferência. */
+const UNIDADES: [RegExp, string[]][] = [
+  [/^colher(es)? (de )?(arroz|servir)/, ['COLHER DE ARROZ/SERVIR']],
+  [/^colher(es)? (de )?sobremesa/, ['COLHER DE SOBREMESA']],
+  [/^colher(es)? (de )?cha/, ['COLHER DE CHA']],
+  [/^colher(es)? (de )?cafe/, ['COLHER DE CAFE']],
+  [/^colher(es)?/, ['COLHER DE SOPA', 'COLHER DE ARROZ/SERVIR']],
+  [/^conchas?/, ['CONCHA']], [/^escumadeiras?/, ['ESCUMADEIRA']],
+  [/^xicaras? (de )?cafe/, ['XICARA DE CAFE']], [/^xicaras?/, ['XICARA DE CHA']],
+  [/^copos? grandes?/, ['COPO GRANDE']], [/^copos? (de )?requeijao/, ['COPO DE REQUEIJAO']],
+  [/^copos? americanos?/, ['COPO AMERICANO']], [/^copos?/, ['COPO MEDIO', 'COPO AMERICANO']],
+  [/^latinhas?/, ['LATA (250 ML)', 'LATA (350 ML)', 'LATA (N. E.)']],
+  [/^latas?/, ['LATA (350 ML)', 'LATA (N. E.)']],
+  [/^garrafas?/, ['GARRAFA (N. E.)', 'GARRAFA (600 ML)']],
+  [/^fatias?/, ['FATIA']], [/^pedac?os?/, ['PEDACO']], [/^porc(ao|oes)/, ['PORCAO']],
+  [/^pratos? fundos?/, ['PRATO FUNDO']], [/^pratos?/, ['PRATO RASO']],
+  [/^tigelas?|^cumbucas?/, ['TIGELA', 'CUMBUCA']], [/^bifes?/, ['BIFE']], [/^files?/, ['FILE', 'BIFE']],
+  [/^postas?/, ['POSTA']], [/^coxas?/, ['COXA']], [/^sobrecoxas?/, ['SOBRECOXA']], [/^asas?/, ['ASA']],
+  [/^peitos?/, ['PEITO']], [/^espetinhos?|^espetos?/, ['ESPETINHO', 'ESPETO']], [/^pegador(es)?/, ['PEGADOR']],
+  [/^garfadas?/, ['GARFADA']], [/^punhados?/, ['PUNHADO']], [/^doses?/, ['DOSE']], [/^tac(a|as)/, ['TACA']],
+  [/^canecas?/, ['CANECA']], [/^barras?/, ['BARRA']], [/^pacotes?/, ['PACOTE']], [/^potes?/, ['POTE']],
+  [/^rodelas?/, ['RODELA']], [/^gomos?/, ['GOMO']], [/^folhas?/, ['FOLHA']], [/^pires/, ['PIRES']],
+  [/^unidades? pequenas?/, ['UNIDADE PEQUENA', 'UNIDADE']], [/^(unidades?|un)\b/, ['UNIDADE']],
+];
+const DIRETAS: [RegExp, number][] = [[/^(g|gr|gramas?)$/, 1], [/^(kg|quilos?|kilos?)$/, 1000], [/^(ml|mililitros?)$/, 1], [/^(l|litros?)$/, 1000]];
+
+export function unidadeConhecida(u: string): boolean {
+  const s = sa(u).trim();
+  return DIRETAS.some(([r]) => r.test(s)) || UNIDADES.some(([r]) => r.test(s));
+}
+
+/** Gramas de UMA unidade para este alimento. null = não sei (a Natty pergunta). */
+export function gramasPorUnidade(unidade: string | undefined, medidas: MedidaIbge | null): { g: number; medida: string; fonte: 'direta' | 'ibge' } | null {
+  const u = sa(unidade ?? '').trim();
+  for (const [r, g] of DIRETAS) if (r.test(u)) return { g, medida: u, fonte: 'direta' };
+  // sem unidade ("2 ovos", "1 banana") = unidade
+  const candidatas = u ? UNIDADES.find(([r]) => r.test(u))?.[1] : ['UNIDADE', 'UNIDADE PEQUENA'];
+  if (!candidatas || !medidas) return null;
+  const mlNaUnidade = u.match(/(\d+)\s*ml/);
+  if (mlNaUnidade) { const k = Object.keys(medidas.m).find(k => k.includes(`(${mlNaUnidade[1]} ML)`)); if (k) return { g: medidas.m[k]!, medida: k, fonte: 'ibge' }; }
+  for (const c of candidatas) if (medidas.m[c] != null) return { g: medidas.m[c]!, medida: c, fonte: 'ibge' };
+  return null;
+}
+
+const PREPAROS = /^(cozid|grelhad|assad|refogad|frit|crua?|cozido10minuto|inteiro|tipo|1|2)/;
+/** A escolha é segura quando veio da lista de padrões ou quando o nome da TACO não traz nada além do que foi pedido. */
+export function correspondenciaSegura(consulta: string, taco: AlimentoTaco): boolean {
+  const q = expandir(consulta);
+  if (PADRAO_TACO_N.get(q.join(' ')) === taco.nome) return true;
+  const extras = tokens(taco.nome).filter(t => !q.some(w => t === w || (w.length >= 4 && t.startsWith(w))) && !PREPAROS.test(t));
+  return extras.length === 0;
+}
+
+/** Até 3 medidas caseiras que o IBGE tem para o alimento, em ordem de uso comum. */
+const ORDEM_MEDIDAS = ['UNIDADE', 'BIFE', 'FILE', 'FATIA', 'COLHER DE SOPA', 'COLHER DE ARROZ/SERVIR', 'CONCHA', 'COPO AMERICANO', 'COPO MEDIO', 'LATA (350 ML)', 'PEDACO', 'COXA', 'XICARA DE CHA', 'PRATO RASO'];
+function sugerirMedidas(m: MedidaIbge | null): string[] {
+  if (!m) return [];
+  return ORDEM_MEDIDAS.filter(k => m.m[k] != null).slice(0, 3).map(k => `${k.toLowerCase().replace('/servir', '').replace(' (350 ml)', '')} (${m.m[k]} g)`);
+}
+
+export interface ItemPedido { alimento: string; quantidade?: number; unidade?: string }
+
+export type ItemResolvido =
+  | { ok: true; pedido: ItemPedido; taco: AlimentoTaco; gramas: number; kcal: number; prot: number | null; medida: string; porcaoPadrao: boolean; certeza: boolean }
+  | { ok: false; pedido: ItemPedido; motivo: 'sem_alimento' | 'sem_quantidade' | 'sem_medida' | 'so_cru' | 'so_po'; taco?: AlimentoTaco; porcao?: number; medidas?: string[] };
+
+/**
+ * Transforma "4 colheres de arroz" em gramas e kcal, só com TACO + IBGE.
+ * `usarPorcao`: aceita a "porção" padrão do IBGE quando falta quantidade.
+ */
+export function resolverItem(p: ItemPedido, opcoes: { usarPorcao?: boolean; confirmado?: boolean } = {}): ItemResolvido {
+  // "1 coxa de frango": a parte do animal também diz QUAL alimento é.
+  const parte = sa(p.unidade ?? '').match(/^(sobrecoxa|coxa|asa|peito)/)?.[1];
+  const consulta = parte && !sa(p.alimento).includes(parte) ? `${p.alimento} ${parte}` : p.alimento;
+  const taco = buscarTaco(consulta)[0];
+  if (!taco) return { ok: false, pedido: p, motivo: 'sem_alimento' };
+  const certeza = opcoes.confirmado === true || correspondenciaSegura(consulta, taco);
+  // Nunca mistura estados: kcal do cru (ou em pó) com o peso do pronto dá número errado.
+  const pediu = sa(p.alimento), nome = sa(taco.nome);
+  if (/\bpo\b/.test(nome) && !/\bpo\b/.test(pediu)) return { ok: false, pedido: p, motivo: 'so_po', taco };
+  if (CATS_COZIDAS.has(taco.cat) && /\bcrua?\b/.test(nome) && !/\bcru/.test(pediu)) return { ok: false, pedido: p, motivo: 'so_cru', taco };
+  const medidas = buscarMedidas(p.alimento, taco.nome);
+  const porcao = medidas?.m['PORCAO'];
+  const sugestoes = sugerirMedidas(medidas);
+  let gramas: number, medida: string, porcaoPadrao = false;
+  if (p.quantidade == null && !p.unidade) {
+    if (!opcoes.usarPorcao || porcao == null) return { ok: false, pedido: p, motivo: 'sem_quantidade', taco, porcao, medidas: sugestoes };
+    gramas = porcao; medida = 'porção (IBGE)'; porcaoPadrao = true;
+  } else {
+    const primeira = sa(p.alimento).split(/\s+/)[0] ?? '';
+    const u = gramasPorUnidade(p.unidade, medidas)
+      ?? (!p.unidade && unidadeConhecida(primeira) ? gramasPorUnidade(primeira, medidas) : null);
+    if (!u) return { ok: false, pedido: p, motivo: 'sem_medida', taco, porcao, medidas: sugestoes };
+    gramas = (p.quantidade ?? 1) * u.g;
+    medida = u.medida;
+  }
+  const fator = gramas / 100;
+  return {
+    ok: true, pedido: p, taco, gramas: Math.round(gramas), medida, porcaoPadrao, certeza,
+    kcal: Math.round(taco.kcal * fator), prot: taco.prot == null ? null : Math.round(taco.prot * fator * 10) / 10,
+  };
+}

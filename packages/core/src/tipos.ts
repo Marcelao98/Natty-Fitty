@@ -11,6 +11,19 @@ export interface Registro {
   nota?: string;
   /** peso estimado/assumido, e não medido na balança */
   pesoEstimado?: boolean;
+  /** Alimentos que compõem as calorias do dia (quando vieram da base de alimentos). */
+  itens?: ItemConsumido[];
+}
+
+export interface ItemConsumido {
+  /** Nome na fonte (ex.: "Arroz, tipo 1, cozido") */
+  nome: string;
+  gramas: number;
+  kcal: number;
+  proteina?: number;
+  /** Medida usada (ex.: "4 × colher de sopa") */
+  medida?: string;
+  fonte: 'TACO' | 'pessoa';
 }
 
 export type Sexo = 'feminino' | 'masculino' | 'outro';
@@ -27,11 +40,24 @@ export interface Perfil {
   /** Meta de calorias por dia. */
   metaKcal?: number;
   tema: string;
+  /** Cérebro (LLM) via Benjamim. Sem isto, a Natty usa só as regras. */
+  cerebro?: ConfigCerebro;
   /** Está usando dados fictícios de exemplo. */
   exemplo?: boolean;
   /** Concluiu o primeiro uso (boas-vindas). */
   configurado: boolean;
   criadoEm: string;
+}
+
+export interface ConfigCerebro {
+  ativo: boolean;
+  /** Endereço do Benjamim, ex.: http://127.0.0.1:7777 */
+  url: string;
+  token: string;
+  /** Pasta de trabalho dos agentes (precisa estar em allowedRoots do Benjamim). */
+  pasta: string;
+  /** Ordem de tentativa dos agentes do Benjamim (ids). */
+  fila: string[];
 }
 
 export const PERFIL_PADRAO: Perfil = {

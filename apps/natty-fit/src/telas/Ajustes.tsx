@@ -3,6 +3,7 @@ import { lerNumero, type Sexo } from '@natty-fit/core';
 import { useDados } from '../estado.tsx';
 import { lerArquivo } from '../plataforma.ts';
 import { CamposMetas, converter, metasValidas, valoresIniciais } from '../componentes/CamposMetas.tsx';
+import { ConfigCerebro } from '../componentes/ConfigCerebro.tsx';
 
 export const TEMAS = [
   { id: 'natty', nome: 'Natty', desc: 'Preto, dourado, ciano e lilás', cores: ['#010206', '#F2D58F', '#9FDCF5', '#C9BDF2'] },
@@ -49,6 +50,7 @@ export function Ajustes() {
         </div>
 
         <div className="c6 coluna">
+          <ConfigCerebro />
           <div className="holo">
             <h3>Tema</h3><div className="sub">Muda o app inteiro, inclusive os gráficos</div>
             <div className="temas">
@@ -72,6 +74,7 @@ export function Ajustes() {
           <div className="holo">
             <h3>Sobre a Natty</h3>
             <p className="nota">A Natty acompanha números e motiva. Ela não é médica nem nutricionista e não aceita metas extremas: ritmo máximo de 1% do peso por semana e um piso de calorias por dia.</p>
+            <p className="fontes">Calorias dos alimentos: <b>TACO</b> — Tabela Brasileira de Composição de Alimentos, 4ª ed. rev. e ampl., NEPA/UNICAMP, 2011.<br />Medidas caseiras: <b>IBGE</b> — Pesquisa de Orçamentos Familiares 2008-2009, Tabela de medidas referidas para os alimentos consumidos no Brasil, 2011.</p>
           </div>
         </div>
       </div>

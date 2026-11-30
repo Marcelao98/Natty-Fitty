@@ -28,5 +28,6 @@ function limpar(r: Registro): Registro {
   if (r.kcal != null && Number.isFinite(r.kcal)) o.kcal = r.kcal;
   if (r.nota?.trim()) o.nota = r.nota.trim();
   if (r.pesoEstimado && o.peso != null) o.pesoEstimado = true;
+  if (r.itens?.length) o.itens = r.itens.map(i => ({ ...i }));
   return o;
 }

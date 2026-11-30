@@ -63,6 +63,7 @@ export const falas = {
   medico: () => 'Isso é com um médico ou nutricionista, {t}. Eu acompanho os números, mas não sou a pessoa certa pra decidir isso.',
   cuidado: () => 'Obrigada por me contar, {t}. Comer não é algo pra sentir culpa, e passar fome não é o caminho. Se isso estiver pesando, fale com alguém de confiança ou com um profissional. No Brasil, o CVV atende 24h pelo 188. Eu continuo aqui.',
   desconhecido: (sorteio?: Sorteio) => escolher(['Ainda estou aprendendo essa frase. Tente "peso 82,4" ou "comi 650 kcal".', 'Não entendi com segurança. Prefiro não inventar. Diga "ajuda" e eu mostro o que sei.'], sorteio),
+  cerebroIndisponivel: () => 'Meu cérebro está sem resposta agora. Por enquanto entendo só o básico: "peso 82,4", "comi 650 kcal", "como estou?".',
   pesoEstranho: (kg: number) => `${f(kg)} kg parece diferente demais do seu histórico. Não registrei. Se estiver certo, edite na aba Dados.`,
 
   sumiu(dias: number): string {

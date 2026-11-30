@@ -1,10 +1,13 @@
 import { lerData, somarDias } from './datas.ts';
 import { lerNumero } from './numeros.ts';
 import type { DataISO } from './tipos.ts';
+import { lerRefeicao } from './refeicao.ts';
+import type { ItemPedido } from './alimentos/index.ts';
 
 export type Intencao =
   | { tipo: 'peso'; kg: number; data: DataISO }
   | { tipo: 'kcal'; kcal: number; data: DataISO; descricao?: string; modo: 'somar' | 'definir' }
+  | { tipo: 'refeicao'; itens: ItemPedido[]; data: DataISO }
   | { tipo: 'resumo' }
   | { tipo: 'backup' }
   | { tipo: 'ajuda' }
@@ -67,6 +70,11 @@ export function interpretar(texto: string, hoje: DataISO): Intencao[] {
       if (i >= 0) descricao = texto.slice(i, i + descricao.length);
     }
     if (kcal != null && kcal > 0 && kcal <= 20000) out.push({ tipo: 'kcal', kcal, data, modo: 'somar', ...(descricao ? { descricao } : {}) });
+  }
+  // "comi 4 colheres de arroz e um bife": itens que a base de alimentos calcula
+  if (!out.some(o => o.tipo === 'kcal')) {
+    const itens = lerRefeicao(texto.replace(new RegExp(String.raw`\b(?:peso|pesei)\b[^\d]{0,12}` + NUM, 'i'), ''));
+    if (itens.length) out.push({ tipo: 'refeicao', itens, data });
   }
   if (out.length) return out;
 

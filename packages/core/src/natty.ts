@@ -7,6 +7,9 @@ import { deISO, hoje as hojeISO } from './datas.ts';
 import { aplicar, falas, type Sorteio } from './falas.ts';
 import { formatar as f } from './numeros.ts';
 import { interpretar, type Intencao } from './parser.ts';
+import { montarPrompt, type FilaDeCerebros, type MensagemChat } from './cerebro.ts';
+import { completa, descreverRefeicao, perguntarPendencias, resolverTodos, responderPendente, type Memoria } from './refeicao.ts';
+import type { ItemResolvido } from './alimentos/index.ts';
 import type { Armazem, DataISO, Perfil, Registro } from './tipos.ts';
 
 export type Acao = { tipo: 'backup' } | { tipo: 'atualizou'; datas: DataISO[] };
@@ -15,20 +18,105 @@ export interface Resposta {
   mensagens: string[];
   acoes: Acao[];
   intencoes: Intencao[];
+  /** Qual cérebro respondeu (ausente = regras). */
+  cerebro?: { id: string; nome: string };
+  /** Cérebros que falharam antes deste turno ser respondido. */
+  pulados?: { id: string; nome: string; erro: string }[];
 }
+
+export interface OpcoesConversa {
+  hoje?: DataISO;
+  sorteio?: Sorteio;
+  /** Fila de cérebros (LLMs). Sem ela, a Natty usa só as regras. */
+  cerebro?: FilaDeCerebros;
+  historico?: MensagemChat[];
+  sinal?: AbortSignal;
+  /** Memória curta entre turnos (refeição esperando quantidade/confirmação). O canal guarda o objeto. */
+  memoria?: Memoria;
+}
+
+/** Intenções que as regras resolvem sozinhas; o resto pode ir para o cérebro. */
+const SO_REGRAS = new Set<Intencao['tipo']>(['peso', 'kcal', 'refeicao', 'resumo', 'backup', 'ajuda', 'medico', 'cuidado']);
+const CONVERSA_SOLTA = new Set<Intencao['tipo']>(['desconhecido', 'saudacao', 'agradecimento']);
 
 const dataCurta = (d: DataISO) => deISO(d).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
 
-export async function conversar(texto: string, armazem: Armazem, opcoes: { hoje?: DataISO; sorteio?: Sorteio } = {}): Promise<Resposta> {
+export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesConversa = {}): Promise<Resposta> {
   const hoje = opcoes.hoje ?? hojeISO();
   const sorteio = opcoes.sorteio;
   const perfil = await armazem.lerPerfil();
-  const intencoes = interpretar(texto, hoje);
+  let intencoes = interpretar(texto, hoje);
   const msgs: string[] = [];
   const acoes: Acao[] = [];
   const alteradas: DataISO[] = [];
   let regs = await armazem.listar();
   const doDia = (d: DataISO): Registro => ({ ...(regs.find(r => r.data === d) ?? { data: d }) });
+  let usado: Resposta['cerebro'];
+  let pulados: Resposta['pulados'];
+  const mem = opcoes.memoria;
+
+  /** Registra uma refeição já resolvida (só itens certos) ou guarda a pendência e pergunta. */
+  const refeicao = async (data: DataISO, itens: ItemResolvido[]) => {
+    const certos = itens.filter((i): i is Extract<ItemResolvido, { ok: true }> => i.ok && i.certeza);
+    const pronta = completa(itens);
+    if (!pronta && mem) {
+      mem.pendente = { data, itens };
+      const parcial = certos.length ? `Já tenho:\n${descreverRefeicao(certos)}\n\n` : '';
+      msgs.push(`${parcial}Para fechar a conta, {t}:\n${perguntarPendencias(itens)}`);
+      return;
+    }
+    if (mem) delete mem.pendente;
+    if (!certos.length) { msgs.push(perguntarPendencias(itens)); return; }
+    const r = doDia(data);
+    const total = certos.reduce((a, i) => a + i.kcal, 0);
+    r.kcal = (r.kcal ?? 0) + total;
+    r.itens = [...(r.itens ?? []), ...certos.map(i => ({
+      nome: i.taco.nome, gramas: i.gramas, kcal: i.kcal, ...(i.prot != null ? { proteina: i.prot } : {}),
+      medida: i.medida === 'g' || i.medida === 'ml' ? `${i.gramas} ${i.medida}` : `${f(i.pedido.quantidade ?? 1, Number.isInteger(i.pedido.quantidade ?? 1) ? 0 : 1)} × ${i.medida.toLowerCase()}`,
+      fonte: 'TACO' as const,
+    }))];
+    const resumoNota = certos.map(i => `${i.taco.nome.split(',')[0]} ${i.gramas}g (${i.kcal})`).join('; ');
+    r.nota = r.nota ? `${r.nota}; ${resumoNota}` : resumoNota;
+    await armazem.salvar(r); alteradas.push(data);
+    regs = await armazem.listar();
+    let m = `Registrado${data !== hoje ? ` em ${dataCurta(data)}` : ''}, {t}:\n${descreverRefeicao(certos)}`;
+    if (data === hoje) m += `\nHoje: **${Math.round(r.kcal).toLocaleString('pt-BR')} kcal**${perfil.metaKcal ? ` de ${perfil.metaKcal.toLocaleString('pt-BR')}` : ''}.`;
+    msgs.push(m);
+    if (!pronta) msgs.push(perguntarPendencias(itens));
+  };
+
+  // Resposta a uma refeição pendente ("4 colheres", "sim", "porção", "não")
+  if (mem?.pendente && intencoes.every(i => CONVERSA_SOLTA.has(i.tipo))) {
+    const passo = responderPendente(texto, mem.pendente);
+    if (passo.tipo === 'cancelado') { delete mem.pendente; msgs.push('Tudo bem, {t}. Descartei essa refeição.'); intencoes = []; }
+    else if (passo.tipo === 'atualizado') { await refeicao(mem.pendente.data, passo.itens); intencoes = []; }
+  }
+
+  // Frases que as regras não entendem vão para o cérebro (se houver).
+  if (opcoes.cerebro && intencoes.length && intencoes.every(i => !SO_REGRAS.has(i.tipo))) {
+    try {
+      const prompt = montarPrompt(texto, { perfil, resumo: calcResumo(regs, perfil, hoje), hoje, historico: opcoes.historico });
+      const r = await opcoes.cerebro.pensar(prompt, hoje, opcoes.sinal);
+      usado = { id: r.cerebro.id, nome: r.cerebro.nome };
+      pulados = r.pulados.map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro }));
+      // As ações do cérebro passam pelas mesmas validações das regras.
+      // Calorias só entram se o NÚMERO foi dito pela pessoa; comida vira itens para a base de alimentos.
+      const numerosDitos = new Set((texto.match(/\d[\d.,]*/g) ?? []).map(n => Math.round(Number(n.replace(/\./g, '').replace(',', '.')))));
+      intencoes = r.resposta.acoes.flatMap((a): Intencao[] => {
+        if (a.tipo === 'peso') return [{ tipo: 'peso', kg: a.kg, data: a.data ?? hoje }];
+        if (a.tipo === 'refeicao') return a.itens.length ? [{ tipo: 'refeicao', itens: a.itens, data: a.data ?? hoje }] : [];
+        return numerosDitos.has(Math.round(a.kcal)) ? [{ tipo: 'kcal', kcal: a.kcal, data: a.data ?? hoje, modo: a.modo ?? 'somar', descricao: a.descricao }] : [];
+      });
+      msgs.push(r.resposta.fala);
+    } catch (e) {
+      pulados = ((e as { pulados?: { cerebro: { id: string; nome: string }; erro: string }[] }).pulados ?? [])
+        .map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro }));
+      if (intencoes.some(i => i.tipo === 'desconhecido')) msgs.push(falas.cerebroIndisponivel());
+      intencoes = intencoes.filter(i => i.tipo !== 'desconhecido');
+    }
+  }
+  const falaDoCerebro = usado != null;
+  const totais = new Map<DataISO, number>();
 
   for (const it of intencoes) {
     switch (it.tipo) {
@@ -42,7 +130,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: { hoje?
         const depois = calcResumo(regs, perfil, hoje);
         let m = falas.pesoRegistrado(it.kg, depois.variacaoSemana, sorteio);
         if (it.data !== hoje) m = m.replace('Registrado', `Registrado em ${dataCurta(it.data)}`);
-        msgs.push(m);
+        if (!falaDoCerebro) msgs.push(m);
         const marcoAntes = antes != null && depois.mediaInicial != null ? Math.floor(depois.mediaInicial - antes) : 0;
         const marcoDepois = depois.totalVariacao != null ? Math.floor(-depois.totalVariacao) : 0;
         if (marcoDepois > marcoAntes && marcoDepois >= 1) msgs.push(falas.marco(marcoDepois));
@@ -60,9 +148,13 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: { hoje?
         regs = await armazem.listar();
         let m = falas.kcalRegistrada(it.kcal, r.kcal, it.data === hoje ? perfil.metaKcal : undefined, it.modo === 'definir', sorteio);
         if (it.data !== hoje) m = `(${dataCurta(it.data)}) ${m}`;
-        msgs.push(m);
+        // Com o cérebro, a fala é dele; no fim acrescento só o total de cada dia (contas do core).
+        if (falaDoCerebro) totais.set(it.data, r.kcal); else msgs.push(m);
         break;
       }
+      case 'refeicao':
+        await refeicao(it.data, resolverTodos(it.itens));
+        break;
       case 'resumo': {
         const s = calcResumo(regs, perfil, hoje);
         msgs.push(falas.resumo({
@@ -84,8 +176,11 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: { hoje?
       default: msgs.push(falas.desconhecido(sorteio));
     }
   }
+  for (const [d, kcal] of totais) {
+    msgs.push(`Total de ${dataCurta(d)}: **${Math.round(kcal).toLocaleString('pt-BR')} kcal**${d === hoje && perfil.metaKcal ? ` de ${perfil.metaKcal.toLocaleString('pt-BR')}` : ''}.`);
+  }
   if (alteradas.length) acoes.push({ tipo: 'atualizou', datas: alteradas });
-  return { mensagens: msgs.map(m => aplicar(m, perfil.tratamento)), acoes, intencoes };
+  return { mensagens: msgs.map(m => aplicar(m, perfil.tratamento)), acoes, intencoes, ...(usado ? { cerebro: usado } : {}), ...(pulados?.length ? { pulados } : {}) };
 }
 
 /** Falas que a Natty diz por iniciativa própria ao abrir o app. */
