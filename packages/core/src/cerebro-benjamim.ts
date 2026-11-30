@@ -150,8 +150,19 @@ export class CerebroBenjamim implements Cerebro {
   get id() { return this.agente.id; }
   get nome() { return this.agente.label; }
 
-  private async garantirSessao(): Promise<string> {
-    if (this.sessao && this.turnos < (this.opcoes.turnosPorSessao ?? 12)) return this.sessao;
+  private abrindo: Promise<string> | null = null;
+
+  /** Sobe o agente e abre a sessão antes da primeira mensagem (o agente leva ~2-3 s para iniciar). */
+  async aquecer(): Promise<void> { await this.conexao.conectar(); await this.garantirSessao(); }
+
+  private garantirSessao(): Promise<string> {
+    if (this.sessao && this.turnos < (this.opcoes.turnosPorSessao ?? 12)) return Promise.resolve(this.sessao);
+    // aquecer() e pensar() podem chegar juntos: os dois esperam a mesma sessão
+    this.abrindo ??= this.abrirSessao().finally(() => { this.abrindo = null; });
+    return this.abrindo;
+  }
+
+  private async abrirSessao(): Promise<string> {
     if (this.sessao) { try { this.conexao.enviar({ type: 'session.close', sessionId: this.sessao }); } catch { /* ignora */ } }
     const r = await this.conexao.pedir({ type: 'session.create', agentId: this.agente.id, cwd: this.opcoes.pasta, ...(this.opcoes.modelo ? { model: this.opcoes.modelo } : {}) });
     this.sessao = r.sessionId as string; this.turnos = 0;

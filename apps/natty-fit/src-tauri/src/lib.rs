@@ -143,6 +143,13 @@ fn iniciar(script: &Path, instrucoes: &str) -> Result<(Option<Child>, StatusIa),
         "agents": cfg_agentes
     });
     let arq = base.join("benjamim.json");
+    // Um Benjamim de uma execução anterior (app fechado à força) segura a porta com o token velho.
+    // Sem isso, o app acharia "porta aberta = ok" e falaria com ele usando o token novo: IA muda.
+    encerrar_orfaos(&base, &arq);
+    if !porta_livre(Duration::from_secs(4)) {
+        st.erro = Some(format!("A porta {PORTA} está ocupada por outro programa. Feche-o e ligue a IA de novo."));
+        return Ok((None, st));
+    }
     fs::write(&arq, serde_json::to_string_pretty(&config).unwrap()).map_err(|e| e.to_string())?;
     st.token = token()?;
     let log = fs::File::create(base.join("benjamim.log")).map_err(|e| e.to_string())?;
@@ -151,6 +158,7 @@ fn iniciar(script: &Path, instrucoes: &str) -> Result<(Option<Child>, StatusIa),
         .env("PATH", &path).env("BENJAMIM_TOKEN", &st.token).env("BENJAMIM_HOME", base.join("benjamim"))
         .stdin(Stdio::null()).stdout(log.try_clone().map_err(|e| e.to_string())?).stderr(log)
         .spawn().map_err(|e| format!("não consegui iniciar o Benjamim: {e}"))?;
+    let _ = fs::write(base.join("benjamim.pid"), filho.id().to_string());
 
     // espera a porta abrir (até 10 s)
     let inicio = Instant::now();
@@ -162,8 +170,46 @@ fn iniciar(script: &Path, instrucoes: &str) -> Result<(Option<Child>, StatusIa),
         }
         std::thread::sleep(Duration::from_millis(150));
     }
+    // a porta estava livre antes; ainda assim, confirma que quem abriu foi o nosso processo
+    std::thread::sleep(Duration::from_millis(200));
+    if !matches!(filho.try_wait(), Ok(None)) {
+        st.erro = Some("O Benjamim fechou logo depois de abrir. Detalhes em ~/.natty-fit/benjamim.log".into());
+        return Ok((None, st));
+    }
     st.ok = true;
     Ok((Some(filho), st))
+}
+
+fn porta_livre(espera: Duration) -> bool {
+    let inicio = Instant::now();
+    loop {
+        if TcpStream::connect(("127.0.0.1", PORTA)).is_err() { return true; }
+        if inicio.elapsed() > espera { return false; }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+}
+
+/// Encerra Benjamins que a Natty abriu antes e ficaram para trás (pid salvo + varredura no /proc).
+fn encerrar_orfaos(base: &Path, config: &Path) {
+    let mut pids: Vec<u32> = fs::read_to_string(base.join("benjamim.pid")).ok()
+        .and_then(|s| s.trim().parse().ok()).into_iter().collect();
+    let cfg = config.to_string_lossy();
+    if let Ok(dir) = fs::read_dir("/proc") {
+        for e in dir.flatten() {
+            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+            let Ok(cmd) = fs::read(e.path().join("cmdline")) else { continue };
+            let cmd = String::from_utf8_lossy(&cmd).replace('\0', " ");
+            if cmd.contains("benjamim.mjs") && cmd.contains(cfg.as_ref()) && !pids.contains(&pid) { pids.push(pid); }
+        }
+    }
+    for pid in pids {
+        // só mata se ainda for um Benjamim (o pid pode ter sido reaproveitado)
+        let cmd = fs::read(format!("/proc/{pid}/cmdline")).map(|c| String::from_utf8_lossy(&c).into_owned()).unwrap_or_default();
+        if cfg!(target_os = "linux") && !cmd.contains("benjamim.mjs") { continue; }
+        #[cfg(unix)]
+        { let _ = Command::new("kill").arg("-TERM").arg(pid.to_string()).status(); }
+    }
+    let _ = fs::remove_file(base.join("benjamim.pid"));
 }
 
 /// Procura o benjamim.mjs nos lugares em que os instaladores (rpm, deb, AppImage, cópia manual) o colocam.

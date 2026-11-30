@@ -50,6 +50,12 @@ export function filaDeCerebros(cfg: ConfigCerebro | undefined): FilaDeCerebros |
   return fila;
 }
 
+/** Deixa o agente principal pronto em segundo plano, para a primeira resposta não esperar ele iniciar. */
+export function aquecerIa(cfg: ConfigCerebro | undefined) {
+  const principal = filaDeCerebros(cfg)?.cerebros[0];
+  if (principal instanceof CerebroBenjamim) principal.aquecer().catch(() => { /* a fila trata na hora de usar */ });
+}
+
 /** Situação de cada agente na fila atual (ok, descansando por limite/erro, ainda não usado). */
 export const estadoDaFila = () => atual?.fila.estado() ?? [];
 

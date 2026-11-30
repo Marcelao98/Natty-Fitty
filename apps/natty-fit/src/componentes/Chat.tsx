@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { abertura, conversar, type Memoria, type MensagemChat } from '@natty-fit/core';
 import { useDados } from '../estado.tsx';
-import { filaDeCerebros } from '../cerebro.ts';
+import { aquecerIa, filaDeCerebros } from '../cerebro.ts';
 import { SeletorCerebro } from './SeletorCerebro.tsx';
 
 interface Msg { de: 'natty' | 'voce' | 'sistema'; txt: string; id: number; via?: string }
@@ -29,6 +29,8 @@ export function Chat({ aberto, fechar, pendente }: { aberto: boolean; fechar: ()
     // só na primeira montagem
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // IA ligada (ou trocou de agente/modelo): já sobe o agente, antes da primeira mensagem.
+  useEffect(() => { aquecerIa(perfil.cerebro); }, [perfil.cerebro]);
   useEffect(() => { log.current?.scrollTo({ top: 1e9, behavior: 'smooth' }); }, [msgs, pensando]);
   useEffect(() => { if (aberto) input.current?.focus(); }, [aberto]);
 
