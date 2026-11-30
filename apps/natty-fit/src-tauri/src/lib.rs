@@ -105,7 +105,8 @@ fn ligar_ia(app: tauri::AppHandle, estado: State<Cerebro>, instrucoes: String) -
         if filho.try_wait().map_err(|e| e.to_string())?.is_none() { return Ok(st.clone()); }
     }
     *guarda = None;
-    let script = app.path().resolve("recursos/benjamim.mjs", tauri::path::BaseDirectory::Resource).map_err(|e| e.to_string())?;
+    let oficial = app.path().resolve("recursos/benjamim.mjs", tauri::path::BaseDirectory::Resource).ok();
+    let script = oficial.filter(|p| p.is_file()).unwrap_or_else(achar_script);
     let (filho, st) = iniciar(&script, &instrucoes)?;
     if let Some(f) = filho { *guarda = Some((f, st.clone())); }
     Ok(st)
@@ -165,12 +166,19 @@ fn iniciar(script: &Path, instrucoes: &str) -> Result<(Option<Child>, StatusIa),
     Ok((Some(filho), st))
 }
 
-/// `natty-fit --diagnostico-ia`: liga a IA, mostra o status em JSON e desliga. Para suporte.
-fn diagnostico() -> ! {
+/// Procura o benjamim.mjs nos lugares em que os instaladores (rpm, deb, AppImage, cópia manual) o colocam.
+fn achar_script() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
     let dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
-    let candidatos = [dir.join("recursos/benjamim.mjs"), dir.join("../lib/Natty Fit/recursos/benjamim.mjs"), dir.join("../lib/natty-fit/recursos/benjamim.mjs")];
-    let script = candidatos.iter().find(|p| p.is_file()).cloned().unwrap_or_else(|| candidatos[0].clone());
+    let mut c = vec![dir.join("recursos/benjamim.mjs"), dir.join("../lib/Natty Fit/recursos/benjamim.mjs"), dir.join("../lib/natty-fit/recursos/benjamim.mjs")];
+    if let Ok(appdir) = std::env::var("APPDIR") { c.push(PathBuf::from(appdir).join("usr/lib/Natty Fit/recursos/benjamim.mjs")); }
+    c.push(PathBuf::from("/usr/lib/Natty Fit/recursos/benjamim.mjs"));
+    c.iter().find(|p| p.is_file()).cloned().unwrap_or_else(|| c[0].clone())
+}
+
+/// `natty-fit --diagnostico-ia`: liga a IA, mostra o status em JSON e desliga. Para suporte.
+fn diagnostico() -> ! {
+    let script = achar_script();
     let segundos: u64 = std::env::args().skip_while(|a| a != "--diagnostico-ia").nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
     match iniciar(&script, "# Natty Fit (diagnóstico)") {
         Ok((filho, st)) => {
