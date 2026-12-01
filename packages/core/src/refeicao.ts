@@ -52,6 +52,18 @@ export function lerItem(pedaco: string): ItemPedido | null {
   let t = pedaco.trim().replace(/^(de|do|da|um pouco de|uns|umas)\s+/i, '').replace(/[.!?]+$/, '').trim();
   if (!t) return null;
   t = t.replace(/(\d)(g|kg|ml|l)\b/gi, '$1 $2'); // 150g → 150 g
+  // "100 de carne", "60 de batata": número grande + "de" sem unidade só pode ser gramas
+  const solto = t.match(/^(\d+(?:[.,]\d+)?)\s+de\s+(.+)$/i);
+  if (solto) {
+    const n = lerNumero(solto[1]!);
+    if (n != null && n >= 20) return { alimento: solto[2]!, quantidade: n, unidade: 'g' };
+  }
+  // "2 bifes de 100 g" = 2 × 100 g de bife (a quantidade é o peso de cada um)
+  const cada = t.match(new RegExp(`^${QTD}\\s+(.+?)\\s+de\\s+(\\d+(?:[.,]\\d+)?)\\s*(g|gr|ml)$`, 'i'));
+  if (cada) {
+    const n = lerQtd(cada[1]!), por = lerNumero(cada[3]!);
+    if (n != null && por != null) return { alimento: cada[2]!, quantidade: Math.round(n * por * 100) / 100, unidade: cada[4]!.toLowerCase() === 'ml' ? 'ml' : 'g' };
+  }
   let m = t.match(new RegExp(`^${QTD}\\s+(.+)$`, 'i'));
   if (m) {
     const qtd = lerQtd(m[1]!);
@@ -67,6 +79,13 @@ export function lerItem(pedaco: string): ItemPedido | null {
 }
 
 const VERBOS = /\b(comi|almocei|jantei|lanchei|tomei|bebi|merendei|beliscei|cafe da manha( foi)?|no almoco|no jantar|de lanche|lanche:)\b/;
+/** Outro verbo no meio da frase ("tomei 2 cafés e comi 3 biscoitos") só separa os itens; não faz parte do alimento. */
+const VERBO_NO_MEIO = /\b(?:comi|almocei|jantei|lanchei|tomei|bebi|merendei|beliscei)\b/gi;
+/**
+ * Onde um item termina e outro começa: vírgula (menos a decimal "1,5"), ponto e vírgula, "e", "com", "+", "mais"
+ * e, sem nenhuma pontuação, o início de outra quantidade em gramas ("150g de arroz 120g de frango").
+ */
+const SEPARA_ITENS = /(?<!\d),|,(?!\d)|;|\s+e\s+|\s+com\s+|\s*\+\s*|\s+mais\s+|\s+(?=\d+(?:[.,]\d+)?\s*(?:g|gr|kg|ml)\s+de\b)/i;
 
 /** "comi arroz, feijão e 1 bife" → itens. Vazio se a frase não parece uma refeição. */
 export function lerRefeicao(texto: string): ItemPedido[] {
@@ -74,9 +93,10 @@ export function lerRefeicao(texto: string): ItemPedido[] {
   const m = t.match(VERBOS);
   if (!m || m.index == null) return [];
   const corpo = texto.normalize('NFC').slice(m.index + m[0].length).replace(/^\s*:?\s*/, '')
-    .replace(/\b(hoje|ontem|anteontem|agora|no almoço|no jantar|de manhã|à noite)\b/gi, ' ');
-  return corpo.split(/,|;|\s+e\s+|\s+com\s+|\s*\+\s*|\s+mais\s+/i)
-    .map(lerItem).filter((x): x is ItemPedido => x != null && x.alimento.length > 1);
+    .replace(/\b(hoje|ontem|anteontem|agora|no almoço|no jantar|de manhã|à noite)\b/gi, ' ')
+    .replace(VERBO_NO_MEIO, ',');
+  return corpo.split(SEPARA_ITENS)
+    .map(x => lerItem(x ?? '')).filter((x): x is ItemPedido => x != null && x.alimento.length > 1);
 }
 
 // ---------- pendências (conversa em mais de um turno) ----------

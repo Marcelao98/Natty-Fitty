@@ -35,12 +35,27 @@ export interface OpcoesConversa {
   memoria?: Memoria;
 }
 
-/** Intenções que as regras resolvem sozinhas; o resto pode ir para o cérebro. */
-/** Com IA ligada, só estes ficam com as regras (exatos ou de segurança); o resto a IA conduz. */
+/**
+ * Com IA ligada, as regras de leitura NÃO interpretam a frase: a IA conduz tudo (peso, calorias, refeições).
+ * Só ficam com as regras o que é segurança (saúde/cuidado) e o comando do app (backup). As travas de número
+ * (calorias que a pessoa não disse, peso absurdo) valem sempre, para qualquer cérebro.
+ */
 const SO_REGRAS = new Set<Intencao['tipo']>(['backup', 'medico', 'cuidado']);
-/** Peso e kcal ficam com as regras só em comando curto ("peso 74,5", "1800 kcal"); numa frase maior, a IA lê o resto. */
-const COMANDO_EXATO = new Set<Intencao['tipo']>(['peso', 'kcal']);
-const comandoCurto = (texto: string) => texto.trim().split(/\s+/).length <= 5;
+
+/**
+ * Números que a pessoa pode ter dado como CALORIAS. Fora: o que vem com unidade de massa/volume/idade
+ * ("130 g", "2 kg", "500 ml", "30 anos"), que não são calorias e deixavam um número inventado passar.
+ */
+export function numerosDeCalorias(texto: string): Set<number> {
+  const ok = new Set<number>();
+  for (const m of texto.matchAll(/\d[\d.,]*/g)) {
+    const depois = texto.slice((m.index ?? 0) + m[0].length);
+    if (/^\s*(?:g|gr|grs|gramas?|kg|kgs|quilos?|kilos?|mg|ml|l|litros?|%|cm|m|anos?|min|minutos?|h|horas?|x)\b/i.test(depois)) continue;
+    const n = Number(m[0].replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
+    if (Number.isFinite(n)) ok.add(Math.round(n));
+  }
+  return ok;
+}
 
 /** Texto para a IA sobre o que a TACO respondeu. */
 function textoConsulta(itens: ItemResolvido[]): string {
@@ -109,7 +124,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
   }
 
   // Com IA ligada, ela conduz a conversa; as regras ficam com os comandos exatos e a segurança.
-  const dasRegras = (i: Intencao) => SO_REGRAS.has(i.tipo) || (COMANDO_EXATO.has(i.tipo) && comandoCurto(texto));
+  const dasRegras = (i: Intencao) => SO_REGRAS.has(i.tipo);
   if (opcoes.cerebro && intencoes.length && !intencoes.some(dasRegras)) {
     try {
       const resumoAgora = calcResumo(regs, perfil, hoje);
@@ -127,7 +142,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
       }
       usado = { id: r.cerebro.id, nome: r.cerebro.nome };
       // Calorias só entram se o NÚMERO foi dito pela pessoa; comida vira itens para a base de alimentos.
-      const numerosDitos = new Set((texto.match(/\d[\d.,]*/g) ?? []).map(n => Math.round(Number(n.replace(/\./g, '').replace(',', '.')))));
+      const numerosDitos = numerosDeCalorias(texto);
       const novas = r.resposta.acoes.flatMap((a): Intencao[] => {
         if (a.tipo === 'peso') return [{ tipo: 'peso', kg: a.kg, data: a.data ?? hoje }];
         if (a.tipo === 'refeicao') return a.itens.length ? [{ tipo: 'refeicao', itens: a.itens, data: a.data ?? hoje }] : [];

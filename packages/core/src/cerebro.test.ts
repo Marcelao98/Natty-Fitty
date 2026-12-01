@@ -54,13 +54,31 @@ describe('fila de cérebros', () => {
 });
 
 describe('conversa com cérebro', () => {
-  it('regras continuam respondendo o básico sem chamar o cérebro', async () => {
+  it('segurança fica com as regras (não chama o cérebro); o resto vai para a IA, até "peso 80"', async () => {
     let chamadas = 0;
-    const fila = new FilaDeCerebros([{ id: 'c', nome: 'C', async pensar() { chamadas++; return json({ fala: 'x', acoes: [] }); } }]);
+    const fila = new FilaDeCerebros([{ id: 'c', nome: 'C', async pensar() { chamadas++; return json({ fala: 'Anotado.', acoes: [{ tipo: 'peso', kg: 80 }] }); } }]);
     const a = new ArmazemMemoria();
-    await conversar('peso 80', a, { hoje: H, cerebro: fila });
     await conversar('posso tomar remédio?', a, { hoje: H, cerebro: fila });
+    await conversar('me sinto culpado por comer', a, { hoje: H, cerebro: fila });
     expect(chamadas).toBe(0);
+    await conversar('peso 80', a, { hoje: H, cerebro: fila });
+    expect(chamadas).toBe(1);
+    expect((await a.listar())[0]).toMatchObject({ peso: 80 });
+  });
+  it('trava de número: gramas, kg e ml não valem como calorias', async () => {
+    const fila = new FilaDeCerebros([cerebroFixo('c', json({ fala: 'Ok.', acoes: [{ tipo: 'kcal', kcal: 130, descricao: 'arroz' }] }))]);
+    const a = new ArmazemMemoria();
+    const r = await conversar('comi 130 g de arroz', a, { hoje: H, cerebro: fila });
+    expect(await a.listar()).toEqual([]);
+    expect(r.mensagens.join(' ')).toMatch(/Não lancei 130 kcal/);
+  });
+  it('trava de número: vários valores de calorias na mesma frase passam', async () => {
+    const fila = new FilaDeCerebros([cerebroFixo('c', json({ fala: 'Ok.', acoes: [
+      { tipo: 'kcal', kcal: 500, descricao: 'almoço' }, { tipo: 'kcal', kcal: 300, descricao: 'lanche' }, { tipo: 'kcal', kcal: 700, descricao: 'jantar' },
+    ] }))]);
+    const a = new ArmazemMemoria();
+    await conversar('foram 500 no almoço, 300 no lanche e 700 kcal no jantar', a, { hoje: H, cerebro: fila });
+    expect((await a.listar())[0]!.kcal).toBe(1500);
   });
   it('frase livre vai para o cérebro, mas as calorias vêm da TACO', async () => {
     const fila = new FilaDeCerebros([cerebroFixo('claude', json({ fala: 'Anotado, {t}.', acoes: [

@@ -14,11 +14,31 @@ Legenda: ✅ feito · 🔄 em andamento · ⬜ a fazer
   avisam quando passarem).
 - ✅ Especificação técnica atualizada (`Natty-Fit-Spec-Tecnica.md`).
 - Ponto de partida medido em 01/12/2026, só com as regras (sem IA): **9 frases acertadas, 6 lacunas conhecidas**.
+- Depois da primeira rodada de correções (mesmo dia): **29 frases acertadas, 7 lacunas** (régua maior, com conversa real:
+  vários números de calorias, vários itens, verbos no meio da frase, gramas sem vírgula, vírgula decimal).
 
-### Lacunas que a régua achou (viram trabalho das próximas fases)
+### Decisão: com IA ligada, as regras não interpretam a frase
+Com IA ligada, quem lê a frase é o modelo. As regras só cuidam de **segurança** (saúde e cuidado) e do comando
+`backup`, e as **travas de número** valem sempre (calorias que a pessoa não disse; gramas/kg/ml não contam como
+calorias; peso absurdo). As regras de leitura (`parser.ts`, `refeicao.ts`) ficam como **plano B sem IA**.
+Antes, `peso 74,5` e `1800 kcal` curtos ainda passavam pelas regras mesmo com IA.
+
+### Bugs que a régua achou e que já foram consertados
+- Só o **primeiro** "N kcal" da frase era registrado; os outros viravam texto do primeiro item.
+- `comi 2 ovos e 300 kcal de biscoito` perdia os ovos em silêncio.
+- `1,5 pão` virava "1" e "5 pão" (a vírgula decimal separava itens).
+- `60 de batata` virava 60 unidades (8,4 kg, 4.334 kcal) e `100 de carne` sumia.
+- `1 bife de 100 g` era descartado em silêncio.
+- `150g de arroz 120g de frango e 80g de feijão` (sem vírgula) só registrava o último item.
+- `tomei 2 cafés e comi 3 biscoitos`: o segundo verbo virava nome de alimento.
+- `posso tomar uma coca?` caía como assunto médico.
+- Trava de calorias do modelo aceitava qualquer número da frase (até o "130" de "130 g de arroz").
+
+### Lacunas que ainda restam (viram trabalho das próximas fases)
 | Frase | Problema |
 |---|---|
-| "130 g de arroz, 100 de carne e 60 de batata" | "60 de batata" vira 60 unidades (8,4 kg, 4.334 kcal) e a carne some |
+| "2 brigadeiros de 80 kcal cada" | o "cada" não multiplica |
+| "500 kcal no almoço, 300 no lanche e 700 no jantar" | só o primeiro valor tem "kcal" (a IA entende; as regras não) |
 | "café foi 1 pão francês, 2 ovos e uma fatia de mussarela" | as regras não entendem (só com IA) |
 | "tomei um copo de leite" | "leite" é adivinhado como leite de **cabra** |
 | "2 fatias de pão de forma" | "pão de forma" vira "Pão, aveia, forma" |

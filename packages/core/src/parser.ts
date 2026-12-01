@@ -36,6 +36,67 @@ function dataDaFrase(t: string, hoje: DataISO): DataISO {
 
 const NUM = String.raw`(\d{1,5}(?:[.,]\d{1,3})?)`;
 
+/** Onde termina uma ideia dentro da frase: vírgula, ponto e vírgula, ponto, "e", "depois", "mais". */
+const SEPARADOR = /[,;.]|\s+e\s+|\s+depois\b|\s+mais\s+/;
+/** Fim da descrição que vem DEPOIS do número: só corta em "e" quando o que vem é outro item com quantidade. */
+const SEPARADOR_DEPOIS = /[,;.]|\s+depois\b|\s+e\s+(?=\d|um\s|uma\s|pesei\b|peso\b)/;
+const E_COM_QUANTIDADE = /^\s+e\s+(?=\d|um\s|uma\s|pesei\b|peso\b)/;
+const PREPOSICAO = /^(?:de|do|da|com|no|na|em)\s+\S/;
+const LIXO_COMECO = /^(?:(?:hoje|ontem|anteontem|comi|tomei|bebi|almocei|jantei|lanchei|foi|deu|um|uma|uns|umas|o|a|no|na|de)(?:\s+|$))+/;
+const LIXO_FIM = /(?:\s+(?:de|do|da|com|em|no|na|foi|deu))+$/;
+const LIXO_DESCRICAO = /\b(ontem|anteontem|hoje)\b/g;
+
+/**
+ * Lê todas as calorias informadas na frase, cada uma com a sua descrição, e devolve também o que sobrou
+ * (sem os pedaços "N kcal de algo") para o leitor de refeições. Só texto; nada é inventado.
+ */
+function lerKcais(texto: string): { achados: { kcal: number; descricao?: string }[]; resto: string } {
+  const t = sa(texto);
+  const ocorrencias = [...t.matchAll(new RegExp(NUM + String.raw`\s*(?:kcal|cal|calorias)\b`, 'g'))];
+  const achados: { kcal: number; descricao?: string }[] = [];
+  const cortes: [number, number][] = [];
+  let pos = 0;
+  ocorrencias.forEach((m, i) => {
+    const ini = m.index ?? 0, fim = ini + m[0].length;
+    const kcal = lerNumero(m[1]!);
+    const proximo = ocorrencias[i + 1]?.index ?? t.length;
+    if (kcal == null || kcal <= 0 || kcal > 20000) { pos = fim; return; }
+    let descricao = '';
+    let corteIni = ini, corteFim = fim;
+    const depois = t.slice(fim, proximo);
+    const dDepois = depois.split(SEPARADOR_DEPOIS)[0]!.trim().replace(/\s+(?:e|mais)$/, '').trim();
+    const fimDepois = fim + depois.indexOf(dDepois) + dDepois.length;
+    // 1) depois do número, com preposição: "650 kcal de lanche"
+    // 2) antes do número: "um lanche de 650 kcal", "almoço 700 kcal"
+    // 3) depois do número, sem preposição: "650 kcal arroz e frango"
+    const antes = t.slice(pos, ini);
+    const trecho = antes.split(SEPARADOR).pop() ?? '';
+    const limpo = trecho.trim().replace(LIXO_COMECO, '').replace(LIXO_FIM, '').trim();
+    const usarDepois = () => { corteFim = fimDepois; const e = t.slice(corteFim).match(E_COM_QUANTIDADE); if (e) corteFim += e[0].length; };
+    if (PREPOSICAO.test(dDepois)) {
+      descricao = dDepois.replace(/^(?:de|do|da|com|no|na|em)\s+/, '');
+      usarDepois();
+    } else if (limpo && !/\d/.test(limpo)) {
+      descricao = limpo; corteIni = pos + antes.length - trecho.length;
+    } else if (dDepois && /^[a-z]/.test(dDepois)) {
+      descricao = dDepois;
+      usarDepois();
+    }
+    descricao = descricao.replace(LIXO_DESCRICAO, '').replace(/\s+/g, ' ').trim();
+    if (descricao) { // mantém o texto original (com acento)
+      const i0 = t.indexOf(descricao, Math.max(0, corteIni - 1));
+      if (i0 >= 0) descricao = texto.slice(i0, i0 + descricao.length);
+    }
+    achados.push({ kcal, ...(descricao ? { descricao } : {}) });
+    cortes.push([corteIni, corteFim]);
+    pos = corteFim;
+  });
+  let resto = '', cursor = 0;
+  for (const [a, b] of cortes) { resto += texto.slice(cursor, a) + ' '; cursor = b; }
+  resto += texto.slice(cursor);
+  return { achados, resto };
+}
+
 /**
  * Entende frases simples, sem LLM. Pode devolver mais de uma intenção
  * ("peso 82,4 e comi 600 kcal").
@@ -46,7 +107,7 @@ export function interpretar(texto: string, hoje: DataISO): Intencao[] {
 
   // Assuntos sensíveis primeiro: cuidado vence qualquer outro.
   if (/passar fome|passando fome|parar de comer|nao comer nada|vomitar|vomitei|culpa (de|por|ao) comer|me sinto culpad|odeio (o )?meu corpo|nojo de mim|me odeio/.test(t)) return [{ tipo: 'cuidado' }];
-  if (/remedio|medicamento|ozempic|mounjaro|sibutramina|anabolizante|diagnostic|doenca|sintoma|diabete|pressao alta|tireoide|receita medica|posso tomar/.test(t)) return [{ tipo: 'medico' }];
+  if (/remedio|medicamento|ozempic|mounjaro|sibutramina|anabolizante|diagnostic|doenca|sintoma|diabete|pressao alta|tireoide|receita medica/.test(t)) return [{ tipo: 'medico' }];
 
   const data = dataDaFrase(t, hoje);
   const out: Intencao[] = [];
@@ -59,23 +120,23 @@ export function interpretar(texto: string, hoje: DataISO): Intencao[] {
   }
 
   const definir = t.match(new RegExp(String.raw`\b(?:hoje deu|deu|total(?: de| do dia)?|fechei(?: o dia)?(?: com| em)?)\b[^\d]{0,6}` + NUM + String.raw`\s*(?:kcal|cal|calorias)?`));
-  const somar = t.match(new RegExp(NUM + String.raw`\s*(?:kcal|cal|calorias)\b(.*)`));
+  // Texto que sobra para o leitor de refeições (o que não foi "N kcal de algo").
+  let resto = texto;
   if (definir && (/(kcal|cal|calorias)/.test(t) || !p)) {
     const kcal = lerNumero(definir[1]);
     if (kcal != null && kcal > 0 && kcal <= 20000) out.push({ tipo: 'kcal', kcal, data, modo: 'definir' });
-  } else if (somar) {
-    const kcal = lerNumero(somar[1]);
-    let descricao = (somar[2] ?? '').replace(/^\s*(de|do|da|com|no|na)\s+/, '').replace(/\b(ontem|anteontem|hoje)\b/g, '').replace(/\s+/g, ' ').trim();
-    // mantém o texto original (com acento) da descrição
-    if (descricao) {
-      const i = sa(texto).lastIndexOf(descricao);
-      if (i >= 0) descricao = texto.slice(i, i + descricao.length);
-    }
-    if (kcal != null && kcal > 0 && kcal <= 20000) out.push({ tipo: 'kcal', kcal, data, modo: 'somar', ...(descricao ? { descricao } : {}) });
+  } else {
+    // TODAS as ocorrências de "N kcal", cada uma com a sua descrição ("650 kcal de lanche", "lanche de 650 kcal").
+    const kcais = lerKcais(texto);
+    for (const k of kcais.achados) out.push({ tipo: 'kcal', kcal: k.kcal, data, modo: 'somar', ...(k.descricao ? { descricao: k.descricao } : {}) });
+    resto = kcais.resto;
   }
-  // "comi 4 colheres de arroz e um bife": itens que a base de alimentos calcula
-  if (!out.some(o => o.tipo === 'kcal')) {
-    const itens = lerRefeicao(texto.replace(new RegExp(String.raw`\b(?:peso|pesei)\b[^\d]{0,12}` + NUM, 'i'), ''));
+  // "comi 4 colheres de arroz e um bife": itens que a base de alimentos calcula. Vale também junto de calorias
+  // informadas ("comi 2 ovos e 300 kcal de biscoito"): os ovos não podem sumir.
+  if (!out.some(o => o.tipo === 'kcal' && o.modo === 'definir')) {
+    let itens = lerRefeicao(resto.replace(new RegExp(String.raw`\b(?:peso|pesei)\b[^\d]{0,12}` + NUM, 'i'), ''));
+    // Com calorias informadas, só entram itens com quantidade ("2 ovos"); "pão com ovo, 350 kcal" já está nas calorias.
+    if (out.some(o => o.tipo === 'kcal')) itens = itens.filter(i => i.quantidade != null);
     if (itens.length) out.push({ tipo: 'refeicao', itens, data });
   }
   if (out.length) return out;
