@@ -34,14 +34,28 @@ Antes, `peso 74,5` e `1800 kcal` curtos ainda passavam pelas regras mesmo com IA
 - `posso tomar uma coca?` caía como assunto médico.
 - Trava de calorias do modelo aceitava qualquer número da frase (até o "130" de "130 g de arroz").
 
+### Escolha do alimento (consertado em 01/12)
+- "pão de forma" caía em "Pão, aveia, forma": quatro itens empatavam na busca e ganhava o primeiro da lista. A TACO
+  não tem pão de forma branco; agora usa o mais próximo (de forma integral) e a Natty mostra o nome do item.
+- "2 fatias de **pão de** forma" virava o alimento "forma", porque "fatias de pão" inteiro era aceito como unidade
+  (as unidades eram reconhecidas por prefixo). O mesmo valia pra "copo de leite" e "pedaço de bolo".
+- A 1ª palavra pedida é o alimento: "leite" não vira mais Creme de Leite, Chocolate ao leite, Canjica, nem leite de
+  cabra, de coco ou fermentado.
+
+### Buraco na base da TACO ⏸ precisa da planilha oficial
+`taco.json` tem 6 ids faltando (**450, 457, 458, 516, 517, 591**), entre eles o **leite de vaca líquido**. O gerador
+(`scripts/gerar-alimentos.mjs`) descarta linhas em que a coluna de energia não é número. Não dá pra conferir daqui
+(a planilha fica em `data/fontes/`, fora do git, e o download oficial está bloqueado neste ambiente). Próximo passo:
+rodar o gerador com a `taco.xlsx` na máquina do Marcelo e ver o que essas linhas trazem; nunca preencher valor de
+cabeça, porque o app promete que todo número vem da TACO.
+
 ### Lacunas que ainda restam (viram trabalho das próximas fases)
 | Frase | Problema |
 |---|---|
 | "2 brigadeiros de 80 kcal cada" | o "cada" não multiplica |
 | "500 kcal no almoço, 300 no lanche e 700 no jantar" | só o primeiro valor tem "kcal" (a IA entende; as regras não) |
 | "café foi 1 pão francês, 2 ovos e uma fatia de mussarela" | as regras não entendem (só com IA) |
-| "tomei um copo de leite" | "leite" é adivinhado como leite de **cabra** |
-| "2 fatias de pão de forma" | "pão de forma" vira "Pão, aveia, forma" |
+| "tomei um copo de leite" | **a base não tem leite de vaca líquido** (veja abaixo); hoje a Natty diz que não achou, em vez de errar |
 | "treinei perna", "fui na academia" | treino ainda não existe no modelo |
 
 ## Fase 1 — Dados ⬜

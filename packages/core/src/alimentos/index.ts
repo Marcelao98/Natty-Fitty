@@ -38,6 +38,8 @@ const PADRAO_TACO: Record<string, string> = {
   feijao: 'Feijão, carioca, cozido', 'feijao preto': 'Feijão, preto, cozido', 'feijao carioca': 'Feijão, carioca, cozido',
   banana: 'Banana, prata, crua', ovo: 'Ovo, de galinha, inteiro, cozido/10minutos', 'ovo cozido': 'Ovo, de galinha, inteiro, cozido/10minutos',
   'ovo frito': 'Ovo, de galinha, inteiro, frito', 'pao de queijo': 'Pão, de queijo, assado', pao: 'Pão, trigo, francês',
+  // a TACO não tem pão de forma branco: o mais próximo é o de forma integral (a Natty mostra o nome do item usado)
+  'pao de forma': 'Pão, trigo, forma, integral',
   'pao frances': 'Pão, trigo, francês', cerveja: 'Cerveja, pilsen 2', coca: 'Refrigerante, tipo cola', 'coca cola': 'Refrigerante, tipo cola',
   refrigerante: 'Refrigerante, tipo cola', refri: 'Refrigerante, tipo cola', guarana: 'Refrigerante, tipo guaraná',
   cafe: 'Café, infusão 10%', frango: 'Frango, peito, sem pele, grelhado', 'peito de frango': 'Frango, peito, sem pele, grelhado',
@@ -77,7 +79,9 @@ const expandir = (consulta: string) => {
 
 /** Grau de preparo preferido quando a pessoa não diz (cozido/grelhado antes de frito). */
 const bonusPreparo = (s: string) => (/cozid|grelhad|assad/.test(s) ? 1.5 : /refogad|ensopad/.test(s) ? 1 : /frit/.test(s) ? 0.3 : 0);
-const MODIFICADORES = ['condensad', 'instantane', 'achocolatad', ' po', 'desidratad', 'cristalizad', 'em calda', 'doce em', 'xarope', 'em conserva'];
+const MODIFICADORES = ['condensad', 'instantane', 'achocolatad', ' po', 'desidratad', 'cristalizad', 'em calda', 'doce em', 'xarope', 'em conserva',
+  // outro bicho/produto: "leite" sozinho nunca vira leite de cabra, de coco ou fermentado
+  'cabra', 'fermentad', 'coco'];
 const COZIDOS = /cozid|grelhad|assad|refogad|frit|ensopad|preparad/;
 const CATS_COZIDAS = new Set(['Cereais e derivados', 'Leguminosas e derivados', 'Carnes e derivados', 'Pescados e frutos do mar', 'Ovos e derivados']);
 
@@ -89,6 +93,9 @@ export function buscarTaco(consulta: string, limite = 5): AlimentoTaco[] {
   if (!q.length) return [];
   const padrao = padraoDe(q);
   const fixo = padrao ? TACO.find(a => a.nome === padrao) : undefined;
+  // A 1ª palavra pedida é o alimento ("leite", "pão"); as outras só o qualificam. Se existe alimento que começa
+  // com ela, só ele serve: "leite" nunca vira "Creme de Leite", "Chocolate ao leite" ou "Canjica com leite".
+  const temCabeca = TACO_TOK.some(x => x.t[0] === q[0]);
   const pontuados = TACO_TOK.map(({ a, t, s }) => {
     const acertos = q.filter(w => t.some(x => x === w || (w.length >= 4 && x.startsWith(w)))).length;
     if (!acertos) return null;
@@ -100,8 +107,9 @@ export function buscarTaco(consulta: string, limite = 5): AlimentoTaco[] {
       if (CATS_COZIDAS.has(a.cat)) p += COZIDOS.test(s) ? bonusPreparo(s) : /\bcrua?\b/.test(s) ? -1.5 : 0;
       else p += /\bcrua?\b/.test(s) ? 0.5 : 0;
     }
-    return { a, p, acertos };
-  }).filter((x): x is { a: AlimentoTaco; p: number; acertos: number } => x != null && x.acertos >= Math.ceil(q.length / 2)
+    return { a, p, acertos, cabeca: t[0] === q[0] };
+  }).filter((x): x is { a: AlimentoTaco; p: number; acertos: number; cabeca: boolean } => x != null && x.acertos >= Math.ceil(q.length / 2)
+    && (x.cabeca || !temCabeca)
     // Produto diferente do que foi pedido (leite → leite condensado/em pó): nunca escolhe sozinho.
     && !MODIFICADORES.some(m => sa(x.a.nome).includes(m) && !q.some(w => m.startsWith(w))));
   const lista = pontuados.sort((x, y) => y.p - x.p).map(x => x.a);
@@ -158,9 +166,19 @@ const UNIDADES: [RegExp, string[]][] = [
 ];
 const DIRETAS: [RegExp, number][] = [[/^(g|gr|gramas?)$/, 1], [/^(kg|quilos?|kilos?)$/, 1000], [/^(ml|mililitros?)$/, 1], [/^(l|litros?)$/, 1000]];
 
+/** Depois do nome da unidade, estas palavras ainda fazem parte dela ("colher de sopa", "xícara de café"). */
+const COMPLEMENTO_DE_UNIDADE = /^(?:de|do|da)\s+(?:sopa|cha|cafe|sobremesa|arroz|servir|requeijao|vidro)\b/;
+
 export function unidadeConhecida(u: string): boolean {
   const s = sa(u).trim();
-  return DIRETAS.some(([r]) => r.test(s)) || UNIDADES.some(([r]) => r.test(s));
+  if (DIRETAS.some(([r]) => r.test(s))) return true;
+  return UNIDADES.some(([r]) => {
+    const m = s.match(r);
+    if (!m) return false;
+    // "fatias de pão", "copo de leite", "pedaço de bolo": o "de <alimento>" não é parte da unidade.
+    const resto = s.slice(m[0].length).trim();
+    return !/^(?:de|do|da|dos|das)\s+\S/.test(resto) || COMPLEMENTO_DE_UNIDADE.test(resto);
+  });
 }
 
 /** Gramas de UMA unidade para este alimento. null = não sei (a Natty pergunta). */
