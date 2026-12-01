@@ -159,6 +159,11 @@ Uma linha por dia. As colunas são reconhecidas pelo nome, e dá para ajustar na
 
 O separador pode ser `,`, `;` ou tab. Colunas de média (`*_Avg7d`, `media`) são ignoradas, porque o app recalcula.
 
+## ✦ Para onde vamos
+
+O plano está em [`docs/ROADMAP.md`](docs/ROADMAP.md): treino sem atrito, macros por refeição, uma Natty mais esperta
+(com ferramentas no lugar de JSON) e o app em qualquer lugar (celular e mensagens), tudo no mesmo banco.
+
 ## ✦ Estrutura
 
 ```text
