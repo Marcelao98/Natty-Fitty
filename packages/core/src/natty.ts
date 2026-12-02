@@ -10,6 +10,7 @@ import { interpretar, type Intencao } from './parser.ts';
 import { lancamentos, montarPrompt, type FilaDeCerebros, type MensagemChat } from './cerebro.ts';
 import { executarFerramentasAsync } from './ferramentas.ts';
 import { gtinValido, type ProvedorProdutos } from './openfoodfacts.ts';
+import { MAX_ITENS_PRATO, MAX_PRATOS, chavePrato, descreverPrato, expandirPratos, montarPrato, problemaNoNome } from './pratos.ts';
 import { fonteDe } from './alimentos/index.ts';
 import { completa, descreverRefeicao, perguntarPendencias, resolverTodos, responderPendente, type Memoria } from './refeicao.ts';
 import { resolverItem, type ItemPedido, type ItemResolvido } from './alimentos/index.ts';
@@ -139,6 +140,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
       ...(i.prot != null ? { proteina: i.prot } : {}), ...(i.carb != null ? { carb: i.carb } : {}),
       ...(i.gord != null ? { gord: i.gord } : {}), ...(i.fibra != null ? { fibra: i.fibra } : {}),
       ...(qual ? { refeicao: qual } : {}),
+      ...(i.pedido.prato ? { prato: i.pedido.prato } : {}),
       medida: i.medida === 'g' || i.medida === 'ml' ? `${i.gramas} ${i.medida}` : `${f(i.pedido.quantidade ?? 1, Number.isInteger(i.pedido.quantidade ?? 1) ? 0 : 1)} × ${i.medida.toLowerCase()}`,
       fonte: fonteDe(i.taco),
     }))];
@@ -152,7 +154,8 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
     }
     await armazem.salvar(r); alteradas.push(data);
     regs = await armazem.listar();
-    let m = `Registrado${data !== hoje ? ` em ${dataCurta(data)}` : ''}, {t}:\n${descreverRefeicao(certos)}`;
+    const doPrato = [...new Set(certos.map(i => i.pedido.prato).filter((x): x is string => !!x))];
+    let m = `Registrado${data !== hoje ? ` em ${dataCurta(data)}` : ''}, {t}${doPrato.length ? ` (${doPrato.join(', ')})` : ''}:\n${descreverRefeicao(certos)}`;
     totais.delete(data); // esta mensagem já mostra o total do dia
     if (data === hoje) m += `\nHoje: **${Math.round(r.kcal).toLocaleString('pt-BR')} kcal**${perfil.metaKcal ? ` de ${perfil.metaKcal.toLocaleString('pt-BR')}` : ''}.`;
     msgs.push(m);
@@ -203,6 +206,8 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
       const novas = r.resposta.acoes.flatMap((a): Intencao[] => {
         if (a.tipo === 'peso') return [{ tipo: 'peso', kg: a.kg, data: a.data ?? hoje }];
         if (a.tipo === 'refeicao') return a.itens.length ? [{ tipo: 'refeicao', itens: a.itens, data: a.data ?? hoje, ...(a.refeicao ? { refeicao: a.refeicao } : {}) }] : [];
+        if (a.tipo === 'salvar_prato') return [{ tipo: 'salvar_prato', nome: a.nome, itens: a.itens }];
+        if (a.tipo === 'apagar_prato') return [{ tipo: 'apagar_prato', nome: a.nome }];
         if (a.tipo === 'treino') return [{ tipo: 'treino', data: a.data ?? hoje, ...(a.grupo ? { grupo: a.grupo } : {}) }];
         if (a.tipo === 'remover') return [{ tipo: 'remover', numeros: a.numeros, data: hoje }];
         if (a.tipo === 'kcal') {
@@ -265,7 +270,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
       }
       case 'refeicao':
         {
-          const itensProntos = await prepararProdutos(it.itens);
+          const itensProntos = await prepararProdutos(expandirPratos(it.itens, perfil.pratos));
           if (itensProntos.length) await refeicao(it.data, resolverTodos(itensProntos, undefined, false, perfil.apelidos), it.refeicao);
         }
         break;
@@ -295,6 +300,42 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
         if (faltam.length) m += `\n(Não achei: ${faltam.join(', ')}.)`;
         m += `\nHoje: **${Math.round(r.kcal ?? 0).toLocaleString('pt-BR')} kcal**${perfil.metaKcal ? ` de ${perfil.metaKcal.toLocaleString('pt-BR')}` : ''}.`;
         msgs.push(m);
+        break;
+      }
+      case 'salvar_prato': {
+        const problema = problemaNoNome(it.nome);
+        const chave = chavePrato(it.nome);
+        const existia = !!perfil.pratos?.[chave];
+        if (problema) { msgs.push(`${problema} Tente de novo, {t}.`); break; }
+        if (!existia && Object.keys(perfil.pratos ?? {}).length >= MAX_PRATOS) { msgs.push(`Você já tem ${MAX_PRATOS} pratos, {t}. Apague algum ("apaga o prato ...") para guardar outro.`); break; }
+        if (!it.itens.length || it.itens.length > MAX_ITENS_PRATO) { msgs.push(`Não entendi os ingredientes de "${it.nome}", {t}. Diga assim: "salva ${it.nome}: 1 pão francês, 2 fatias de presunto e 2 de mussarela".`); break; }
+        const base = expandirPratos(it.itens, perfil.pratos);
+        const prontos = await prepararProdutos(base);
+        if (prontos.length !== base.length) { msgs.push(`Não guardei o prato "${it.nome}": algum produto não passou na conferência, {t}.`); break; }
+        const res = resolverTodos(prontos, undefined, false, perfil.apelidos);
+        if (!completa(res)) {
+          msgs.push(`Não guardei o prato "${it.nome}" ainda, {t}: falta fechar a conta de algum ingrediente (um prato só vale com tudo conferido).\n${perguntarPendencias(res)}\nMe mande o prato de novo com as quantidades.`);
+          break;
+        }
+        const prato = montarPrato(it.nome, res as Extract<ItemResolvido, { ok: true }>[], opcoes.agora ?? new Date());
+        perfil.pratos = { ...(perfil.pratos ?? {}), [chave]: prato };
+        await armazem.salvarPerfil(perfil);
+        msgs.push(`${existia ? 'Atualizei' : 'Guardei'}, {t}: ${descreverPrato(prato, perfil.produtos)}.\nAgora é só dizer "comi um ${prato.nome}".`);
+        break;
+      }
+      case 'apagar_prato': {
+        const chave = chavePrato(it.nome);
+        const prato = perfil.pratos?.[chave];
+        if (!prato) { msgs.push(`Não achei um prato chamado "${it.nome}", {t}. Diga "meus pratos" para ver a lista.`); break; }
+        const { [chave]: _apagado, ...resto } = perfil.pratos!;
+        perfil.pratos = resto;
+        await armazem.salvarPerfil(perfil);
+        msgs.push(`Apaguei o prato **${prato.nome}**, {t}. O que você já registrou com ele continua no histórico.`);
+        break;
+      }
+      case 'listar_pratos': {
+        const lista = Object.values(perfil.pratos ?? {});
+        msgs.push(lista.length ? `Seus pratos, {t}:\n${lista.map(p => `• ${descreverPrato(p, perfil.produtos)}`).join('\n')}` : 'Você ainda não guardou nenhum prato, {t}. Diga: "salva bauru: 1 pão francês, 2 fatias de presunto e 2 de mussarela".');
         break;
       }
       case 'codigo_invalido':

@@ -88,6 +88,12 @@ const VERBO_NO_MEIO = /\b(?:comi|almocei|jantei|lanchei|tomei|bebi|merendei|beli
  */
 const SEPARA_ITENS = /(?<!\d),|,(?!\d)|;|\s+e\s+|\s+com\s+|\s*\+\s*|\s+mais\s+|\s+(?=\d+(?:[.,]\d+)?\s*(?:g|gr|kg|ml)\s+de\b)/i;
 
+/** O pedaço "arroz, 1 bife e 2 ovos" (sem verbo) → itens. */
+export function lerItensDoCorpo(corpo: string): ItemPedido[] {
+  return corpo.replace(VERBO_NO_MEIO, ',').split(SEPARA_ITENS)
+    .map(x => lerItem(x ?? '')).filter((x): x is ItemPedido => x != null && x.alimento.length > 1);
+}
+
 /** "comi arroz, feijão e 1 bife" → itens. Vazio se a frase não parece uma refeição. */
 export function lerRefeicao(texto: string): ItemPedido[] {
   const t = sa(texto.normalize('NFC'));

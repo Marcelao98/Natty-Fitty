@@ -8,7 +8,7 @@ memória de modelo de IA. Cada alimento carrega a sua fonte; a base é gerada po
 | **TACO 4ª ed.** (NEPA/UNICAMP, 2011) | 591 alimentos brasileiros | Reprodução permitida com citação da fonte | ✅ base principal |
 | **IBGE POF 2008-2009** | medidas caseiras (gramas por colher, fatia...) | Uso não comercial, citando a fonte | ✅ só para medidas |
 | **USDA FoodData Central** (SR Legacy, 2018-04) | complementos que a TACO não tem | **Domínio público, CC0 1.0** (peço-lhes apenas citar o FDC) | ✅ 20 alimentos |
-| **Open Food Facts** | produtos de mercado por código de barras | ODbL (base) e CC-BY-SA (conteúdo) | 🔄 consulta sob demanda, ver abaixo |
+| **Open Food Facts** | produtos de mercado por código de barras | ODbL (base) e CC-BY-SA (conteúdo) | ✅ consulta sob demanda, ver abaixo |
 | **TBCA** (USP) | tabela brasileira, mais ampla que a TACO | **Proíbe reprodução, alteração e comercialização**; sem download em massa | ⛔ **não usada** |
 
 ## Como reproduzir
@@ -40,9 +40,19 @@ ganha o empate quando existe o alimento nas duas.
 
 ## Open Food Facts
 
-Dados de produtos feitos pela comunidade: a qualidade varia. Por isso: consulta sob demanda (não entra no repositório,
-o que também evita a regra de compartilhamento igual da ODbL), só vale com calorias e macros completos e coerentes, e
-a pessoa **sempre confirma** o produto antes de gravar. Ver "Como o Natty usa o Open Food Facts" no ROADMAP.
+Dados de produtos feitos pela comunidade: a qualidade varia (o próprio OFF marca avisos de "energia não bate" em produtos reais).
+Por isso:
+- **Só sob demanda**, quando a pessoa dá um código de barras (nunca em segundo plano), e desligável em Ajustes. Nada do banco é copiado
+  para o repositório, o que também evita a regra de compartilhamento igual da ODbL; só guardamos o retrato do produto que a pessoa confirmou.
+- Entra **somente** se passar na validação do núcleo (`openfoodfacts.ts`): dígito verificador do código; energia numérica entre 0 e 900
+  kcal/100 g; macros nunca negativos nem > 100 g; com os três macros, energia = 4P + 4C + 9G (+ 7 × álcool) dentro de 20% ou 25 kcal.
+  Rótulo que não fecha é **recusado** ("prefiro não usar um dado que não fecha").
+- A pessoa **sempre confirma** o produto na 1ª vez (mostra nome, marca, embalagem e kcal/macros por 100 g). Depois, o retrato fica no
+  perfil e **não muda** se alguém editar o OFF.
+- Nome e marca são texto de terceiros: caracteres de controle removidos e nunca tratados como instrução pelo modelo.
+- O **modelo nunca fornece números**: ele passa só o código. Valores que ele enviar são ignorados.
+- A **busca por nome** é só uma pista (o serviço fica fora do ar com frequência); o caminho confiável é o código de barras.
+- Nos testes de 01/12/2026, a API por código respondeu e libera CORS (`access-control-allow-origin: *`), então o app consulta direto.
 
 ## TBCA
 

@@ -60,6 +60,8 @@ natty  ▸ Registrado, mestre:
 | ✏️ **Corrige de verdade** | Ela vê o que já foi registrado no dia e consegue apagar o que estiver errado ou repetido. Também não diz "corrigi" sem ter corrigido. |
 | 🏋️ **Treino sem atrito** | "treinei perna", "fui na academia": um toque e o dia fica marcado. Sem séries nem repetições obrigatórias; a Natty só olha a constância (dia sim, dia não conta). |
 | 🥩 **Macros por refeição** | Cada item guarda proteína, carboidrato, gordura e fibra, e a refeição (dita por você ou deduzida do horário). Dia só com "1800 kcal" continua valendo, como "sem detalhe". |
+| 🍱 **Meus pratos** | "salva meu bauru: 1 pão francês, 2 fatias de presunto e 2 de mussarela" e depois só "comi um bauru". As calorias são sempre a soma dos ingredientes, com a fonte de cada um. |
+| 🏷️ **Produtos de mercado** | Dê o código de barras ("comi 30 g do 7891000100103"): a Natty consulta o Open Food Facts, confere se os números fecham e pergunta se é esse antes de gravar. |
 | 📈 **Painel que explica** | Média de 7 dias, ritmo das últimas 4 semanas, projeção até a meta, gasto diário estimado, constância e um mapa dos dias registrados. |
 | 🔒 **Seus dados são seus** | Tudo fica no seu aparelho. Exporta e importa CSV e backup quando quiser. |
 | 🛟 **Segura** | Não aceita metas extremas, não age como médica e acolhe quando o assunto é culpa ou sofrimento (CVV 188). |

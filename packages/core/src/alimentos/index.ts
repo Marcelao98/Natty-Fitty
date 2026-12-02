@@ -260,6 +260,8 @@ export interface ItemPedido {
   alimento: string; quantidade?: number; unidade?: string; id?: number;
   /** Produto de mercado pelo código de barras. Os VALORES nunca vêm de quem pede: vêm da consulta validada (`produto`). */
   codigo?: string;
+  /** (interno) veio da expansão de um prato da pessoa */
+  prato?: string;
   /** (interno) o produto já validado, preenchido pelo app depois de consultar o Open Food Facts ou ler o perfil */
   produto?: ProdutoOff;
   /** (interno) a pessoa já confirmou este produto antes (está no perfil) */

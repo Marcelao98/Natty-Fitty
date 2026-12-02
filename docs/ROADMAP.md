@@ -96,6 +96,30 @@ Pronto quando: a régua com IA sobe de acerto e a Natty pergunta menos à toa.
   Claude Code/Codex pelo Benjamim e ajustar o prompt com frases reais. Se o Benjamim aceitar MCP, as ferramentas viram
   MCP sem mudar o núcleo.
 
+## Fase 2b — Fontes e confiança do cálculo ✅ (código e testes; falta uso real)
+Pedido do Marcelo: "o cálculo tem que ser bem confiável". Regra de ouro: **toda caloria tem fonte nomeada, a resposta diz qual, e
+nenhuma fonte de comunidade escolhe alimento sozinha.** Detalhes de licença, hashes e links em [FONTES.md](FONTES.md).
+- ✅ **TACO conferida**: regenerada da planilha oficial, idêntica à do repositório (591 alimentos). O leite de vaca **não** tem
+  valores na própria TACO (`*` = não analisado), então não era bug de gerador.
+- ✅ **USDA FoodData Central (CC0)**: 20 complementos (leite de vaca integral/semi/desnatado, pão de forma branco, macarrão cozido,
+  bacon, salsicha, tilápia, pizza, sorvete, granola, catchup, vinho...). Valores lidos do CSV, com `fdcId` e a descrição original; o
+  gerador aborta se o id não for o esperado. A TACO sempre ganha o empate. Respostas marcam "≈ USDA".
+- ✅ **Open Food Facts** por código de barras: dígito verificador, validação rígida (energia fecha com 4/4/9, nada impossível, texto
+  sanitizado), confirmação da pessoa na 1ª vez e **retrato congelado** no perfil. Falha de rede, produto inexistente ou rótulo incoerente
+  **nunca registram nada**. "1 lata" de produto de 2 L não vira 2 L calado.
+- ✅ **Aprende só o que a pessoa confirma**: "leite" pergunta uma vez (integral 61 × desnatado 34 kcal) e depois lembra. Escolha de modelo
+  nunca vira apelido.
+- ✅ **Meus pratos**: "salva meu bauru: 1 pão francês, 2 fatias de presunto e 2 de mussarela" → "comi um bauru". O prato é só uma lista de
+  ingredientes com fonte; só é guardado com todos os ingredientes fechados; as calorias nunca são digitadas, sempre somadas.
+- ✅ **Qualidade da base testada**: ids/nomes únicos, calorias × macros (4/4/9), alimentos básicos resolvem pro item certo.
+- ✅ Bugs achados no caminho: filtro de "pó" casava com "polpa" (açaí sumia); "guarda meu bauru" virava backup; "porção" + "sim" perdia a porção.
+- ⛔ **TBCA (USP) não usada**: os termos proíbem reprodução, alteração e comercialização e não há download em massa. Caminho legítimo: pedir
+  autorização por escrito a `tbca.contato@usp.br`.
+- ⚠️ **Não verificado**: busca de produto **por nome** no Open Food Facts (o serviço respondeu 503 nos testes; só o código de barras é
+  confiável); nada disso foi usado num agente real nem no app aberto; o interruptor nos Ajustes foi só compilado.
+- ⬜ Próximo: leitor de código de barras pela câmera (hoje a pessoa digita o número); pratos regionais comuns como sugestão pra a pessoa
+  confirmar; segunda fonte brasileira se a TBCA autorizar.
+
 ## Fase 3 — O que a pessoa vê ⬜
 Pronto quando: treino e macros aparecem sem a pessoa digitar nada além do que já digita.
 - ⬜ Constância de treino (dia sim, dia não) ao lado da constância de registro.

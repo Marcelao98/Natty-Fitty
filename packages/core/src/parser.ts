@@ -3,7 +3,7 @@ import { lerNumero } from './numeros.ts';
 import type { DataISO, Refeicao } from './tipos.ts';
 import { refeicaoDaFrase } from './macros.ts';
 import { codigosNoTexto, gtinValido } from './openfoodfacts.ts';
-import { lerRefeicao } from './refeicao.ts';
+import { lerItensDoCorpo, lerRefeicao } from './refeicao.ts';
 import type { ItemPedido } from './alimentos/index.ts';
 
 export type Intencao =
@@ -14,6 +14,10 @@ export type Intencao =
   | { tipo: 'treino'; data: DataISO; grupo?: string }
   /** só vem do cérebro: números da lista de lançamentos de hoje */
   | { tipo: 'remover'; numeros: number[]; data: DataISO }
+  /** "salva meu bauru: 1 pão francês, 2 fatias de presunto...": a pessoa define um prato */
+  | { tipo: 'salvar_prato'; nome: string; itens: ItemPedido[] }
+  | { tipo: 'apagar_prato'; nome: string }
+  | { tipo: 'listar_pratos' }
   /** parece um código de barras mas o dígito verificador não confere (erro de digitação) */
   | { tipo: 'codigo_invalido'; codigo: string }
   | { tipo: 'resumo' }
@@ -54,6 +58,23 @@ function lerTreino(texto: string, t: string, data: DataISO): Intencao | null {
   const letra = t.match(/\btreino ([abc])\b/)?.[1];
   const grupo = grupos.length ? grupos.join(' e ') : letra ? `treino ${letra.toUpperCase()}` : undefined;
   return { tipo: 'treino', data, ...(grupo ? { grupo } : {}) };
+}
+
+const RE_SALVAR_PRATO = /^\s*(?:salva|salvar|guarda|guardar|cadastra|cadastrar|cria|criar)\s+(?:(?:o|a|meu|minha|um|uma)\s+)?(?:(?:prato|receita)\s+)?(.{2,40}?)\s*(?::|=|\bcomo\b|\bque (?:tem|leva)\b|\bfeito de\b)\s*(.+)$/;
+const RE_APAGAR_PRATO = /^\s*(?:apaga|apagar|remove|remover|esquece|esquecer|exclui|excluir|deleta|deletar)\s+(?:(?:o|a|meu|minha)\s+)?(?:prato|receita)\s+(.{2,40}?)\s*$/;
+const RE_LISTAR_PRATOS = /^\s*(?:meus\s+pratos|(?:quais|qual)\s+(?:sao\s+)?(?:os\s+)?(?:meus\s+)?pratos(?:\s+(?:que\s+)?(?:eu\s+)?(?:tenho|salvei|cadastrei))?|list(?:a|ar)\s+(?:de\s+|dos\s+)?(?:meus\s+)?pratos|mostra(?:r)?\s+(?:os\s+)?(?:meus\s+)?pratos)\s*\??\s*$/;
+
+function lerComandoDePrato(texto: string, t: string): Intencao | null {
+  if (RE_LISTAR_PRATOS.test(t)) return { tipo: 'listar_pratos' };
+  const ap = t.match(RE_APAGAR_PRATO);
+  if (ap) { const i = t.indexOf(ap[1]!); return { tipo: 'apagar_prato', nome: texto.slice(i, i + ap[1]!.length).trim() }; }
+  const sv = t.match(RE_SALVAR_PRATO);
+  if (sv && !/\b(backup|dados)\b/.test(sv[1]!)) {
+    const i = t.indexOf(sv[1]!), j = t.length - sv[2]!.length;
+    const itens = lerItensDoCorpo(texto.slice(j)).map(x => { const c = codigosNoTexto(x.alimento)[0]; return c ? { ...x, alimento: 'produto', codigo: c } : x; });
+    return { tipo: 'salvar_prato', nome: texto.slice(i, i + sv[1]!.length).trim(), itens };
+  }
+  return null;
 }
 
 const UNID_PRODUTO = /(?:(\d+(?:[.,]\d+)?|um|uma|dois|duas|meia|meio)\s*)?(porcoes|porcao|pacotes?|embalagens?|latas?|garrafas?|caixas?|potes?|saches?|barras?|unidades?|kg|gramas?|gr|g|ml|litros?|l)\b/;
@@ -148,6 +169,10 @@ export function interpretar(texto: string, hoje: DataISO): Intencao[] {
   const data = dataDaFrase(t, hoje);
   const out: Intencao[] = [];
 
+  // "Meus pratos": definir, apagar e listar. Só com o verbo explícito (nunca por "X é ..." solto).
+  const prato = lerComandoDePrato(texto, t);
+  if (prato) return [prato];
+
   // Código de barras de um produto de mercado ("comi 30 g do 7891000100103"): valores vêm do Open Food Facts, nunca do texto.
   const codigos = codigosNoTexto(texto);
   if (codigos.length) {
@@ -193,7 +218,8 @@ export function interpretar(texto: string, hoje: DataISO): Intencao[] {
   if (out.length) return out;
 
   if (/\b(resumo|como (eu )?(estou|to|tô|vou|ando)|status|relatorio|como esta(o)? (as coisas|indo))\b/.test(t)) return [{ tipo: 'resumo' }];
-  if (/\b(salva|salvar|backup|guarda|guardar)\b/.test(t)) return [{ tipo: 'backup' }];
+  // backup só com frase de backup: "guarda meu bauru" é um prato, não um backup
+  if (/\bbackup\b/.test(t) || /^\s*(salva|salvar|guarda|guardar)(\s+(o|os|meu|meus|um|tudo))*(\s+dados)?\s*[.!]?\s*$/.test(t)) return [{ tipo: 'backup' }];
   if (/\b(ajuda|help|o que (voce|vc) (faz|entende)|comandos)\b/.test(t)) return [{ tipo: 'ajuda' }];
   if (/\b(obrigad|valeu|vlw|brigad)/.test(t)) return [{ tipo: 'agradecimento' }];
   if (/^(oi|ola|eai|e ai|opa|bom dia|boa tarde|boa noite|hey|salve)\b/.test(t)) return [{ tipo: 'saudacao' }];

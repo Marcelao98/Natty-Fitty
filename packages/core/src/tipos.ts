@@ -43,6 +43,8 @@ export interface ItemConsumido {
   fonte: 'TACO' | 'USDA' | 'OFF' | 'pessoa';
   /** código de barras (só quando fonte = OFF) */
   codigoBarras?: string;
+  /** se veio de um prato da pessoa ("bauru"), o nome dele */
+  prato?: string;
   /** id do alimento na base (TACO 1–599; complementos USDA 1001+). O nome do campo é antigo: vale para as duas. */
   tacoId?: number;
   refeicao?: Refeicao;
@@ -74,6 +76,22 @@ export interface ProdutoOff {
   consultadoEm: string;
 }
 
+/**
+ * "Meus pratos": uma lista de ingredientes que a PESSOA definiu uma vez ("bauru" = pão + presunto + mussarela).
+ * Guarda só QUAIS alimentos (id da base ou código de barras) e QUANTAS gramas; as calorias são sempre calculadas deles,
+ * com a fonte de cada um. Nunca existe um número de calorias "do prato" digitado por alguém.
+ */
+export interface ItemPrato {
+  /** como a pessoa chamou o ingrediente */
+  alimento: string;
+  gramas: number;
+  /** id na base (TACO/USDA) */
+  id?: number;
+  /** produto de mercado confirmado (o retrato fica em Perfil.produtos) */
+  codigo?: string;
+}
+export interface Prato { nome: string; itens: ItemPrato[]; criadoEm: string }
+
 export type Sexo = 'feminino' | 'masculino' | 'outro';
 
 export interface Perfil {
@@ -93,6 +111,8 @@ export interface Perfil {
    * Servem para a Natty não perguntar duas vezes a mesma coisa.
    */
   apelidos?: Record<string, number>;
+  /** Pratos que a pessoa definiu (chave = nome normalizado). */
+  pratos?: Record<string, Prato>;
   /** Produtos de mercado que a PESSOA confirmou (código de barras → retrato dos valores). */
   produtos?: Record<string, ProdutoOff>;
   /** Consultar o Open Food Facts (internet) quando a pessoa der um código de barras. Padrão: sim. */

@@ -9,6 +9,7 @@ import type { Resumo } from './calculos.ts';
 import { somarDias } from './datas.ts';
 import { formatar as f } from './numeros.ts';
 import { REFEICOES, totaisDoDia } from './macros.ts';
+import { totaisDoPrato } from './pratos.ts';
 import type { DataISO, Perfil, Refeicao, Registro } from './tipos.ts';
 import type { ItemPedido } from './alimentos/index.ts';
 
@@ -29,6 +30,9 @@ export type AcaoCerebro =
   | { tipo: 'refeicao'; itens: ItemPedido[]; data?: DataISO; refeicao?: Refeicao }
   /** "treinei perna": só marca o dia; o grupo é opcional */
   | { tipo: 'treino'; data?: DataISO; grupo?: string }
+  /** a pessoa define um prato ("bauru" = pão + presunto + mussarela); o app confere e calcula cada ingrediente */
+  | { tipo: 'salvar_prato'; nome: string; itens: ItemPedido[] }
+  | { tipo: 'apagar_prato'; nome: string }
   /** (antigo) pede ao app os valores da TACO antes de responder; prefira a ferramenta `buscar_alimento` */
   | { tipo: 'consultar'; itens: ItemPedido[] }
   /** Apaga lançamentos de hoje pelo número da lista "Já registrado hoje". */
@@ -90,6 +94,7 @@ vários números, gírias, frases longas. E escolher bem qual alimento é.
 - Não pergunte o que dá para deduzir. Pergunte só quando faltar algo que muda o resultado (ex.: a quantidade).
 - Refeição (café, almoço, lanche, jantar, ceia): use a que a pessoa disse. Se não disse, não pergunte; o app deduz pelo horário.
 - Treino: "treinei perna", "fui na academia" é só uma ação "treino". Nunca peça séries, repetições ou cargas: a pessoa não precisa.
+- Se a pessoa disser o nome de um prato dela (lista "Pratos da pessoa" abaixo), use o nome na refeição: o app troca pelos ingredientes e calcula. Não quebre o prato você mesma.
 - Antes de registrar, olhe "Já registrado hoje" e não registre de novo o que já está lá.
 - A fala só pode dizer que fez algo que está nas "acoes". Nunca diga "anotei", "corrigi" ou "apaguei" sem a ação correspondente.
 
@@ -115,6 +120,9 @@ Ações possíveis:
       a unidade g, ml, "porção" ou "embalagem")
   {"tipo": "kcal", "kcal": 650, "descricao": "lanche", "modo": "somar", "data": "aaaa-mm-dd"}  (SÓ se a pessoa disse o número de calorias)
   {"tipo": "treino", "grupo": "perna", "data": "aaaa-mm-dd"}  ("grupo" e "data" são opcionais)
+  {"tipo": "salvar_prato", "nome": "bauru", "itens": [{"alimento": "pão francês", "quantidade": 1, "unidade": "unidade"}, {"alimento": "presunto", "quantidade": 2, "unidade": "fatia"}]}
+     (a pessoa quer guardar um prato dela; o app só salva se todos os ingredientes fecharem a conta. Depois ela diz "comi um bauru")
+  {"tipo": "apagar_prato", "nome": "bauru"}
   {"tipo": "remover", "numeros": [3, 4]}  (apaga lançamentos de HOJE pelo número da lista "Já registrado hoje")
 - "data" é opcional (padrão: hoje). "modo": "somar" adiciona ao dia; "definir" substitui o total do dia.
 - NUNCA invente calorias de comida. Números de alimentos só vêm da TACO (pela ação "refeicao").
@@ -165,6 +173,10 @@ export function montarPrompt(texto: string, ctx: {
     '## Contexto atual',
     ...linhas,
     ...(dias.length ? ['', '## Últimos 30 dias', ...dias] : []),
+    ...(() => {
+      const ps = Object.values(p.pratos ?? {}).slice(0, 30);
+      return ps.length ? ['', '## Pratos da pessoa (use o nome na refeição)', ...ps.map(x => `- ${x.nome}: ${totaisDoPrato(x, p.produtos).kcal} kcal por porção`)] : [];
+    })(),
     '', '## Já registrado hoje (números para "remover")',
     ...(() => { const l = lancamentos(ctx.registroHoje); return l.length ? l.map(x => `${x.n}. ${x.nome}${x.medida ? ` — ${x.medida}` : ''}: ${x.kcal} kcal`) : ['(nada ainda)']; })(),
     ...(ctx.pendente ? ['', '## Refeição pendente (esperando resposta da pessoa)', ctx.pendente] : []),
@@ -212,7 +224,7 @@ export function lerResposta(bruto: string, hoje: DataISO): RespostaCerebro {
     } else if (x.tipo === 'treino') {
       const grupo = typeof x.grupo === 'string' && x.grupo.trim() ? x.grupo.trim().slice(0, 60) : undefined;
       acoes.push({ tipo: 'treino', data: data(x.data), ...(grupo ? { grupo } : {}) });
-    } else if ((x.tipo === 'refeicao' || x.tipo === 'consultar') && Array.isArray(x.itens)) {
+    } else if ((x.tipo === 'refeicao' || x.tipo === 'consultar' || x.tipo === 'salvar_prato') && Array.isArray(x.itens)) {
       const itens: ItemPedido[] = [];
       for (const i of x.itens.slice(0, 15) as Record<string, unknown>[]) {
         if (typeof i?.alimento !== 'string' || !i.alimento.trim()) continue;
@@ -224,7 +236,14 @@ export function lerResposta(bruto: string, hoje: DataISO): RespostaCerebro {
         itens.push({ alimento: i.alimento.trim().slice(0, 80), ...(q != null ? { quantidade: q } : {}), ...(u ? { unidade: u } : {}), ...(id != null ? { id } : {}), ...(codigo ? { codigo } : {}) });
       }
       const refeicao = (REFEICOES as readonly unknown[]).includes(x.refeicao) ? x.refeicao as Refeicao : undefined;
-      if (itens.length) acoes.push(x.tipo === 'consultar' ? { tipo: 'consultar', itens } : { tipo: 'refeicao', itens, data: data(x.data), ...(refeicao ? { refeicao } : {}) });
+      const nomePrato = typeof x.nome === 'string' ? x.nome.trim().slice(0, 40) : '';
+      if (itens.length) {
+        if (x.tipo === 'consultar') acoes.push({ tipo: 'consultar', itens });
+        else if (x.tipo === 'salvar_prato') { if (nomePrato) acoes.push({ tipo: 'salvar_prato', nome: nomePrato, itens }); }
+        else acoes.push({ tipo: 'refeicao', itens, data: data(x.data), ...(refeicao ? { refeicao } : {}) });
+      }
+    } else if (x.tipo === 'apagar_prato' && typeof x.nome === 'string' && x.nome.trim()) {
+      acoes.push({ tipo: 'apagar_prato', nome: x.nome.trim().slice(0, 40) });
     } else if (x.tipo === 'remover' && Array.isArray(x.numeros)) {
       const numeros = [...new Set((x.numeros as unknown[]).filter((n): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 200))];
       if (numeros.length) acoes.push({ tipo: 'remover', numeros });

@@ -63,6 +63,16 @@ O modelo responde `{ "fala", "acoes" }` ou, para consultar antes, `{ "ferramenta
   peso absurdo recusado, `id` conferido, consulta e resposta final nunca misturam escrita.
 - Sem IA (ou se todos os agentes falharem), as regras (`parser.ts`, `refeicao.ts`) continuam como plano B.
 
+## Fontes, confiança e pratos
+
+- Catálogo: `ALIMENTOS` = TACO (591) + complementos USDA (ids 1001+). Cada item grava `fonte` (TACO/USDA/OFF/pessoa) e o id (ou o
+  código de barras). A resposta lista só as fontes realmente usadas e marca "≈ USDA" / "rótulo (OFF)".
+- Produtos de mercado (`openfoodfacts.ts`): validação rígida, confirmação da pessoa e retrato congelado em `Perfil.produtos`.
+- Apelidos (`Perfil.apelidos`): só o que a pessoa confirmou ou corrigiu. "leite" sem tipo sempre pergunta na 1ª vez.
+- Pratos (`pratos.ts`, `Perfil.pratos`): lista de ingredientes (id ou código + gramas); expandidos na hora de registrar; as calorias são
+  sempre a soma dos ingredientes.
+- Detalhes e licenças em [`docs/FONTES.md`](docs/FONTES.md).
+
 ## Métricas do painel
 
 Média móvel de 7 dias (número principal), variação semanal, calorias do dia e das médias, gasto estimado
