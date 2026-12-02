@@ -5,7 +5,7 @@
  */
 import { FONTES, resolverItem, unidadeConhecida, type ItemPedido, type ItemResolvido } from './alimentos/index.ts';
 import { formatar as f, lerNumero } from './numeros.ts';
-import type { DataISO } from './tipos.ts';
+import type { DataISO, Refeicao } from './tipos.ts';
 
 const sa = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -100,7 +100,7 @@ export function lerRefeicao(texto: string): ItemPedido[] {
 }
 
 // ---------- pendências (conversa em mais de um turno) ----------
-export interface RefeicaoPendente { data: DataISO; itens: ItemResolvido[] }
+export interface RefeicaoPendente { data: DataISO; itens: ItemResolvido[]; refeicao?: Refeicao }
 /** Estado da conversa entre turnos. O canal guarda este objeto (memória curta). */
 export interface Memoria { pendente?: RefeicaoPendente }
 

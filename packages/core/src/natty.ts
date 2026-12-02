@@ -10,7 +10,8 @@ import { interpretar, type Intencao } from './parser.ts';
 import { lancamentos, montarPrompt, type FilaDeCerebros, type MensagemChat } from './cerebro.ts';
 import { completa, descreverRefeicao, perguntarPendencias, resolverTodos, responderPendente, type Memoria } from './refeicao.ts';
 import { resolverItem, type ItemResolvido } from './alimentos/index.ts';
-import type { Armazem, DataISO, Perfil, Registro } from './tipos.ts';
+import { refeicaoPorHorario } from './macros.ts';
+import type { Armazem, DataISO, Perfil, Refeicao, Registro } from './tipos.ts';
 
 export type Acao = { tipo: 'backup' } | { tipo: 'atualizou'; datas: DataISO[] };
 
@@ -31,6 +32,8 @@ export interface OpcoesConversa {
   cerebro?: FilaDeCerebros;
   historico?: MensagemChat[];
   sinal?: AbortSignal;
+  /** "Agora" (relógio) para deduzir a refeição pelo horário. Padrão: a hora do aparelho. */
+  agora?: Date;
   /** Memória curta entre turnos (refeição esperando quantidade/confirmação). O canal guarda o objeto. */
   memoria?: Memoria;
 }
@@ -94,15 +97,21 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
   /** dias que mudaram por kcal e ainda não tiveram o total mostrado */
   const totais = new Set<DataISO>();
   let dataDuvidas: DataISO | undefined;
-  const refeicao = async (data: DataISO, itens: ItemResolvido[]) => {
+  let rotuloDuvidas: Refeicao | undefined;
+  const refeicao = async (data: DataISO, itens: ItemResolvido[], rotulo?: Refeicao) => {
+    // Refeição: a que a pessoa disse; senão, pelo horário (só para hoje). Nunca se pergunta.
+    const qual = rotulo ?? (data === hoje ? refeicaoPorHorario(opcoes.agora ?? new Date()) : undefined);
     const certos = itens.filter((i): i is Extract<ItemResolvido, { ok: true }> => i.ok && i.certeza);
-    if (!completa(itens)) { duvidas.push(...itens.filter(i => !(i.ok && i.certeza))); dataDuvidas ??= data; }
+    if (!completa(itens)) { duvidas.push(...itens.filter(i => !(i.ok && i.certeza))); dataDuvidas ??= data; rotuloDuvidas ??= qual; }
     if (!certos.length) return;
     const r = doDia(data);
     const total = certos.reduce((a, i) => a + i.kcal, 0);
     r.kcal = (r.kcal ?? 0) + total;
     r.itens = [...(r.itens ?? []), ...certos.map(i => ({
-      nome: i.taco.nome, gramas: i.gramas, kcal: i.kcal, ...(i.prot != null ? { proteina: i.prot } : {}),
+      nome: i.taco.nome, gramas: i.gramas, kcal: i.kcal, tacoId: i.taco.id,
+      ...(i.prot != null ? { proteina: i.prot } : {}), ...(i.carb != null ? { carb: i.carb } : {}),
+      ...(i.gord != null ? { gord: i.gord } : {}), ...(i.fibra != null ? { fibra: i.fibra } : {}),
+      ...(qual ? { refeicao: qual } : {}),
       medida: i.medida === 'g' || i.medida === 'ml' ? `${i.gramas} ${i.medida}` : `${f(i.pedido.quantidade ?? 1, Number.isInteger(i.pedido.quantidade ?? 1) ? 0 : 1)} × ${i.medida.toLowerCase()}`,
       fonte: 'TACO' as const,
     }))];
@@ -120,7 +129,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
   if (mem?.pendente && intencoes.every(i => CONVERSA_SOLTA.has(i.tipo))) {
     const passo = responderPendente(texto, mem.pendente);
     if (passo.tipo === 'cancelado') { delete mem.pendente; msgs.push('Tudo bem, {t}. Descartei essa refeição.'); intencoes = []; }
-    else if (passo.tipo === 'atualizado') { await refeicao(mem.pendente.data, passo.itens); intencoes = []; jaRespondeuPendente = true; }
+    else if (passo.tipo === 'atualizado') { await refeicao(mem.pendente.data, passo.itens, mem.pendente.refeicao); intencoes = []; jaRespondeuPendente = true; }
   }
 
   // Com IA ligada, ela conduz a conversa; as regras ficam com os comandos exatos e a segurança.
@@ -206,8 +215,17 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
         break;
       }
       case 'refeicao':
-        await refeicao(it.data, resolverTodos(it.itens));
+        await refeicao(it.data, resolverTodos(it.itens), it.refeicao);
         break;
+      case 'treino': {
+        const r = doDia(it.data);
+        r.treino = { feito: true, ...(it.grupo ? { grupo: it.grupo } : {}) };
+        await armazem.salvar(r); alteradas.push(it.data);
+        regs = await armazem.listar();
+        const t = calcResumo(regs, perfil, hoje).treino;
+        msgs.push(falas.treinoRegistrado(it.grupo, t.semana, it.data !== hoje ? dataCurta(it.data) : undefined, sorteio));
+        break;
+      }
       case 'remover': {
         const r = doDia(it.data);
         const lista = lancamentos(r);
@@ -249,7 +267,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
     }
   }
   if (mem) {
-    if (duvidas.length && dataDuvidas) mem.pendente = { data: dataDuvidas, itens: duvidas };
+    if (duvidas.length && dataDuvidas) mem.pendente = { data: dataDuvidas, itens: duvidas, ...(rotuloDuvidas ? { refeicao: rotuloDuvidas } : {}) };
     else if (intencoes.some(i => i.tipo === 'refeicao') || jaRespondeuPendente) delete mem.pendente;
   }
   if (duvidas.length) msgs.push(`Para fechar a conta, {t}:\n${[...new Set(perguntarPendencias(duvidas).split('\n'))].join('\n')}`);

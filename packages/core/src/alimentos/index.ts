@@ -88,14 +88,15 @@ const CATS_COZIDAS = new Set(['Cereais e derivados', 'Leguminosas e derivados', 
 const TACO_TOK = TACO.map(a => ({ a, t: tokens(a.nome), s: sa(a.nome) }));
 
 /** Melhores alimentos da TACO para a consulta (o 1º é o escolhido). */
-export function buscarTaco(consulta: string, limite = 5): AlimentoTaco[] {
+export function buscarTaco(consulta: string, limite = 5, opcoes: { amplo?: boolean } = {}): AlimentoTaco[] {
   const q = expandir(consulta);
   if (!q.length) return [];
   const padrao = padraoDe(q);
   const fixo = padrao ? TACO.find(a => a.nome === padrao) : undefined;
   // A 1ª palavra pedida é o alimento ("leite", "pão"); as outras só o qualificam. Se existe alimento que começa
   // com ela, só ele serve: "leite" nunca vira "Creme de Leite", "Chocolate ao leite" ou "Canjica com leite".
-  const temCabeca = TACO_TOK.some(x => x.t[0] === q[0]);
+  // `amplo` (usado pelas ferramentas da IA): mostra também parecidos e produtos diferentes, pra o modelo escolher.
+  const temCabeca = !opcoes.amplo && TACO_TOK.some(x => x.t[0] === q[0]);
   const pontuados = TACO_TOK.map(({ a, t, s }) => {
     const acertos = q.filter(w => t.some(x => x === w || (w.length >= 4 && x.startsWith(w)))).length;
     if (!acertos) return null;
@@ -111,7 +112,7 @@ export function buscarTaco(consulta: string, limite = 5): AlimentoTaco[] {
   }).filter((x): x is { a: AlimentoTaco; p: number; acertos: number; cabeca: boolean } => x != null && x.acertos >= Math.ceil(q.length / 2)
     && (x.cabeca || !temCabeca)
     // Produto diferente do que foi pedido (leite → leite condensado/em pó): nunca escolhe sozinho.
-    && !MODIFICADORES.some(m => sa(x.a.nome).includes(m) && !q.some(w => m.startsWith(w))));
+    && (opcoes.amplo || !MODIFICADORES.some(m => sa(x.a.nome).includes(m) && !q.some(w => m.startsWith(w)))));
   const lista = pontuados.sort((x, y) => y.p - x.p).map(x => x.a);
   return (fixo ? [fixo, ...lista.filter(a => a !== fixo)] : lista).slice(0, limite);
 }
@@ -210,10 +211,13 @@ function sugerirMedidas(m: MedidaIbge | null): string[] {
   return ORDEM_MEDIDAS.filter(k => m.m[k] != null).slice(0, 3).map(k => `${k.toLowerCase().replace('/servir', '').replace(' (350 ml)', '')} (${m.m[k]} g)`);
 }
 
-export interface ItemPedido { alimento: string; quantidade?: number; unidade?: string }
+/** `id`: alimento da TACO escolhido pelo modelo a partir de `buscar_alimento` (o app confere que existe). */
+const macro = (v: number | null, fator: number) => (v == null ? null : Math.round(v * fator * 10) / 10);
+
+export interface ItemPedido { alimento: string; quantidade?: number; unidade?: string; id?: number }
 
 export type ItemResolvido =
-  | { ok: true; pedido: ItemPedido; taco: AlimentoTaco; gramas: number; kcal: number; prot: number | null; medida: string; porcaoPadrao: boolean; certeza: boolean }
+  | { ok: true; pedido: ItemPedido; taco: AlimentoTaco; gramas: number; kcal: number; prot: number | null; carb: number | null; gord: number | null; fibra: number | null; medida: string; porcaoPadrao: boolean; certeza: boolean }
   | { ok: false; pedido: ItemPedido; motivo: 'sem_alimento' | 'sem_quantidade' | 'sem_medida' | 'so_cru' | 'so_po'; taco?: AlimentoTaco; porcao?: number; medidas?: string[] };
 
 /**
@@ -224,9 +228,11 @@ export function resolverItem(p: ItemPedido, opcoes: { usarPorcao?: boolean; conf
   // "1 coxa de frango": a parte do animal também diz QUAL alimento é.
   const parte = sa(p.unidade ?? '').match(/^(sobrecoxa|coxa|asa|peito)/)?.[1];
   const consulta = parte && !sa(p.alimento).includes(parte) ? `${p.alimento} ${parte}` : p.alimento;
-  const taco = buscarTaco(consulta)[0];
+  // Se o modelo escolheu um id da TACO, vale (o app confere que ele existe); senão a busca decide.
+  const escolhido = p.id != null ? TACO.find(a => a.id === p.id) : undefined;
+  const taco = escolhido ?? buscarTaco(consulta)[0];
   if (!taco) return { ok: false, pedido: p, motivo: 'sem_alimento' };
-  const certeza = opcoes.confirmado === true || correspondenciaSegura(consulta, taco);
+  const certeza = escolhido != null || opcoes.confirmado === true || correspondenciaSegura(consulta, taco);
   // Nunca mistura estados: kcal do cru (ou em pó) com o peso do pronto dá número errado.
   const pediu = sa(p.alimento), nome = sa(taco.nome);
   if (/\bpo\b/.test(nome) && !/\bpo\b/.test(pediu)) return { ok: false, pedido: p, motivo: 'so_po', taco };
@@ -249,6 +255,7 @@ export function resolverItem(p: ItemPedido, opcoes: { usarPorcao?: boolean; conf
   const fator = gramas / 100;
   return {
     ok: true, pedido: p, taco, gramas: Math.round(gramas), medida, porcaoPadrao, certeza,
-    kcal: Math.round(taco.kcal * fator), prot: taco.prot == null ? null : Math.round(taco.prot * fator * 10) / 10,
+    kcal: Math.round(taco.kcal * fator),
+    prot: macro(taco.prot, fator), carb: macro(taco.carb, fator), gord: macro(taco.gord, fator), fibra: macro(taco.fibra, fator),
   };
 }

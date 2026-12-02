@@ -13,17 +13,36 @@ export interface Registro {
   pesoEstimado?: boolean;
   /** Alimentos que compõem as calorias do dia (quando vieram da base de alimentos). */
   itens?: ItemConsumido[];
+  /** Treinou neste dia? Só isso é obrigatório: o detalhe (grupo) é opcional. */
+  treino?: Treino;
 }
+
+/** "Treinei perna": basta marcar o dia. Nada de séries e repetições obrigatórias. */
+export interface Treino {
+  feito: true;
+  /** o que treinou, se a pessoa disse ("perna", "costas", "corrida"...) */
+  grupo?: string;
+}
+
+/** Refeição do dia. Deduzida do que a pessoa disse ou do horário; nunca é perguntada. */
+export type Refeicao = 'cafe' | 'almoco' | 'lanche' | 'jantar' | 'ceia';
 
 export interface ItemConsumido {
   /** Nome na fonte (ex.: "Arroz, tipo 1, cozido") */
   nome: string;
   gramas: number;
   kcal: number;
+  /** Macros em gramas, JÁ calculados para a porção (gravados na hora; não se recalcula da tabela depois). */
   proteina?: number;
+  carb?: number;
+  gord?: number;
+  fibra?: number;
   /** Medida usada (ex.: "4 × colher de sopa") */
   medida?: string;
   fonte: 'TACO' | 'pessoa';
+  /** id do alimento na TACO (só quando fonte = TACO) */
+  tacoId?: number;
+  refeicao?: Refeicao;
 }
 
 export type Sexo = 'feminino' | 'masculino' | 'outro';

@@ -56,6 +56,15 @@ export const falas = {
     return txt;
   },
 
+  treinoRegistrado(grupo: string | undefined, naSemana: number, dia: string | undefined, sorteio?: Sorteio): string {
+    const quando = dia ? ` em ${dia}` : '';
+    const base = `Treino${grupo ? ` (${grupo})` : ''} anotado${quando}, {t}.`;
+    const semana = naSemana <= 1
+      ? escolher(['Primeiro desta semana. Já é um começo.', 'Anotado. Constância se constrói um dia de cada vez.'], sorteio)
+      : `**${naSemana} treinos** nos últimos 7 dias. ${escolher(['Isso é constância, e eu notei.', 'Estou registrando o padrão com carinho.'], sorteio)}`;
+    return `${base} ${semana}`;
+  },
+
   backup: (dias: number) => `Backup guardado, {t}. ${dias} dias de dados, seguros comigo.`,
   ajuda: () => 'Eu entendo frases assim: "peso 82,4" · "comi 650 kcal arroz e frango" · "hoje deu 1900 kcal" · "ontem comi 500 kcal" · "como estou?" · "salva um backup".',
   saudacao: (sorteio?: Sorteio) => escolher(['Olá, {t}. Estou pronta para receber números.', 'Oi, {t}. Hoje já pesou?', 'Bom te ver, {t}. O que vamos registrar?'], sorteio),

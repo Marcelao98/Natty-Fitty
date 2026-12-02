@@ -74,6 +74,12 @@ export const CASOS: Caso[] = [
   { frase: 'comi 2 fatias de pão de forma', confere: r => nItens(r) === 1 && kcalPerto(r, 116, 5), nota: 'TACO não tem pão de forma branco: usa o de forma integral. Antes caía no "Pão, aveia, forma" e o alimento virava só "forma".' },
   { frase: 'tomei um copo de leite', confere: (r, m) => !texto(m).includes('cabra') && !texto(m).includes('creme') && !texto(m).includes('canjica') && !texto(m).includes('chocolate'), nota: '"leite" nunca vira cabra, creme de leite, chocolate ao leite ou canjica' },
 
+  // ---- treino: um toque, sem detalhe obrigatório
+  { frase: 'treinei perna', confere: r => r?.treino?.feito === true && r.treino.grupo === 'perna' },
+  { frase: 'fui na academia hoje', confere: r => r?.treino?.feito === true && r.treino.grupo === undefined },
+  { frase: 'treinei costas e depois comi 2 ovos', confere: r => r?.treino?.feito === true && nItens(r) === 1 },
+  { frase: 'hoje não treinei', confere: r => r?.treino === undefined, nota: 'dizer que NÃO treinou não marca treino' },
+
   // ---- um verbo no meio da frase só separa os itens
   { frase: 'tomei 2 cafés e comi 3 biscoitos', confere: (_r, m) => !texto(m).includes('comi 3 biscoitos'), nota: 'o segundo verbo não pode virar nome de alimento' },
   { frase: 'bebi 3 cervejas e comi 200 g de picanha', confere: (_r, m) => !texto(m).includes('comi 200 g'), nota: 'idem' },
@@ -99,16 +105,6 @@ export const LACUNAS: Caso[] = [
     frase: 'tomei um copo de leite',
     nota: 'Falta o leite de vaca líquido na base: as linhas 457 e 458 da TACO foram descartadas pelo gerador (ver ROADMAP). Esperado: ~140 kcal (copo médio).',
     confere: r => (r?.kcal ?? 0) >= 100 && (r?.kcal ?? 0) <= 170,
-  },
-  {
-    frase: 'treinei perna',
-    nota: 'Treino ainda não existe no modelo (Fase 1 do ROADMAP). Esperado: dia marcado como treinado.',
-    confere: r => !!r && 'treino' in r,
-  },
-  {
-    frase: 'fui na academia hoje',
-    nota: 'Idem: treino sem detalhe.',
-    confere: r => !!r && 'treino' in r,
   },
 ];
 

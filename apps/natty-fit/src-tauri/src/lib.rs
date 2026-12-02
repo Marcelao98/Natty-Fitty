@@ -259,6 +259,8 @@ fn desligar_ia(estado: State<Cerebro>) -> Result<(), String> {
 pub fn run() {
     if std::env::args().any(|a| a == "--diagnostico-ia") { diagnostico(); }
     tauri::Builder::default()
+        // Banco de dados da pessoa (SQLite). O esquema é criado e atualizado pelo próprio app (armazem-sql.ts).
+        .plugin(tauri_plugin_sql::Builder::default().build())
         .manage(Cerebro::default())
         .invoke_handler(tauri::generate_handler![preparar_cerebro, ligar_ia, desligar_ia])
         .build(tauri::generate_context!())

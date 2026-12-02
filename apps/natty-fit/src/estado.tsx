@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { hoje, resumo, type Perfil, type Registro, type Resumo } from '@natty-fit/core';
-import { ArmazemLocal, salvarArquivo } from './plataforma.ts';
+import type { ArmazemApp } from '@natty-fit/core';
+import { abrirArmazem, salvarArquivo } from './plataforma.ts';
 import { desligarIa, emTauri, ligarIa, type StatusIa } from './cerebro.ts';
 
 interface Estado {
-  armazem: ArmazemLocal;
+  armazem: ArmazemApp;
   carregado: boolean;
   registros: Registro[];
   perfil: Perfil;
@@ -21,9 +22,19 @@ interface Estado {
 }
 
 const Ctx = createContext<Estado | null>(null);
-const armazem = new ArmazemLocal();
-
+/** Abre o banco (SQLite no desktop) e só então monta o app. Se falhar, mostra o motivo em vez de tela em branco. */
 export function ProvedorDados({ children }: { children: ReactNode }) {
+  const [armazem, setArmazem] = useState<ArmazemApp | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => {
+    abrirArmazem().then(setArmazem, e => setErro(`Não consegui abrir os dados: ${(e as Error).message ?? e}`));
+  }, []);
+  if (erro) return <div role="alert" style={{ padding: 24 }}>{erro}</div>;
+  if (!armazem) return null;
+  return <ProvedorDadosPronto armazem={armazem}>{children}</ProvedorDadosPronto>;
+}
+
+function ProvedorDadosPronto({ armazem, children }: { armazem: ArmazemApp; children: ReactNode }) {
   const [registros, setRegistros] = useState<Registro[]>([]);
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const [avisoAtual, setAviso] = useState<string | null>(null);

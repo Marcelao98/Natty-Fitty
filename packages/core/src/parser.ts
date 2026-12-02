@@ -1,13 +1,16 @@
 import { lerData, somarDias } from './datas.ts';
 import { lerNumero } from './numeros.ts';
-import type { DataISO } from './tipos.ts';
+import type { DataISO, Refeicao } from './tipos.ts';
+import { refeicaoDaFrase } from './macros.ts';
 import { lerRefeicao } from './refeicao.ts';
 import type { ItemPedido } from './alimentos/index.ts';
 
 export type Intencao =
   | { tipo: 'peso'; kg: number; data: DataISO }
   | { tipo: 'kcal'; kcal: number; data: DataISO; descricao?: string; modo: 'somar' | 'definir' }
-  | { tipo: 'refeicao'; itens: ItemPedido[]; data: DataISO }
+  | { tipo: 'refeicao'; itens: ItemPedido[]; data: DataISO; refeicao?: Refeicao }
+  /** "treinei perna": só marca o dia; o grupo é opcional */
+  | { tipo: 'treino'; data: DataISO; grupo?: string }
   /** só vem do cérebro: números da lista de lançamentos de hoje */
   | { tipo: 'remover'; numeros: number[]; data: DataISO }
   | { tipo: 'resumo' }
@@ -35,6 +38,20 @@ function dataDaFrase(t: string, hoje: DataISO): DataISO {
 }
 
 const NUM = String.raw`(\d{1,5}(?:[.,]\d{1,3})?)`;
+
+const TREINO = /\b(?:treinei|treinamos|malhei|fui (?:na|a|pra|para a?) academia|fui malhar|fiz (?:o |um )?treino|treino (?:feito|de hoje|do dia|[abc]\b)|academia (?:hoje|feita|ok)|ja treinei|fiz (?:uma )?(?:corrida|caminhada|musculacao))\b/;
+const TREINO_SO_PERGUNTA = /\b(?:vou treinar|vou na academia|posso treinar|devo treinar|quando treinar)\b/;
+const GRUPOS = /\b(perna|pernas|inferiores|peito|costas|ombros?|bracos?|biceps|triceps|abdomen|abdominal|gluteos?|panturrilha|cardio|corrida|correr|caminhada|funcional|crossfit|natacao|bike|bicicleta|spinning|futebol|luta|jiu|muay thai|boxe|yoga|pilates|full body|corpo todo|superiores)\b/g;
+
+/** "treinei perna", "fui na academia", "treino B feito": marca o dia; o grupo é opcional. Nunca pergunta nada. */
+function lerTreino(texto: string, t: string, data: DataISO): Intencao | null {
+  if (!TREINO.test(t) || TREINO_SO_PERGUNTA.test(t)) return null;
+  if (/\b(?:nao|nem)\s+(?:treinei|fui|malhei|fiz)\b/.test(t)) return null; // "hoje não treinei"
+  const grupos = [...new Set([...t.matchAll(GRUPOS)].map(m => m[1]!))];
+  const letra = t.match(/\btreino ([abc])\b/)?.[1];
+  const grupo = grupos.length ? grupos.join(' e ') : letra ? `treino ${letra.toUpperCase()}` : undefined;
+  return { tipo: 'treino', data, ...(grupo ? { grupo } : {}) };
+}
 
 /** Onde termina uma ideia dentro da frase: vírgula, ponto e vírgula, ponto, "e", "depois", "mais". */
 const SEPARADOR = /[,;.]|\s+e\s+|\s+depois\b|\s+mais\s+/;
@@ -112,6 +129,9 @@ export function interpretar(texto: string, hoje: DataISO): Intencao[] {
   const data = dataDaFrase(t, hoje);
   const out: Intencao[] = [];
 
+  const treino = lerTreino(texto, t, data);
+  if (treino) out.push(treino);
+
   const p = t.match(new RegExp(String.raw`\b(?:peso|pesei|pesando|balanca(?: deu| marcou)?)\b[^\d]{0,12}` + NUM))
     ?? t.match(new RegExp(NUM + String.raw`\s*(?:kg|quilos?|kilos?)\b`));
   if (p) {
@@ -137,7 +157,8 @@ export function interpretar(texto: string, hoje: DataISO): Intencao[] {
     let itens = lerRefeicao(resto.replace(new RegExp(String.raw`\b(?:peso|pesei)\b[^\d]{0,12}` + NUM, 'i'), ''));
     // Com calorias informadas, só entram itens com quantidade ("2 ovos"); "pão com ovo, 350 kcal" já está nas calorias.
     if (out.some(o => o.tipo === 'kcal')) itens = itens.filter(i => i.quantidade != null);
-    if (itens.length) out.push({ tipo: 'refeicao', itens, data });
+    const qual = refeicaoDaFrase(t);
+    if (itens.length) out.push({ tipo: 'refeicao', itens, data, ...(qual ? { refeicao: qual } : {}) });
   }
   if (out.length) return out;
 

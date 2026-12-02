@@ -14,20 +14,22 @@ export class ArmazemMemoria implements Armazem {
   protected async persistir(): Promise<void> {}
 
   async listar() { return normalizar([...this.regs.values()].map(r => ({ ...r }))); }
-  async salvar(r: Registro) { this.regs.set(r.data, limpar(r)); await this.persistir(); }
-  async salvarVarios(rs: Registro[]) { for (const r of rs) this.regs.set(r.data, limpar(r)); await this.persistir(); }
+  async salvar(r: Registro) { this.regs.set(r.data, limparRegistro(r)); await this.persistir(); }
+  async salvarVarios(rs: Registro[]) { for (const r of rs) this.regs.set(r.data, limparRegistro(r)); await this.persistir(); }
   async remover(data: DataISO) { this.regs.delete(data); await this.persistir(); }
   async limpar() { this.regs.clear(); await this.persistir(); }
   async lerPerfil() { return { ...this.perfil }; }
   async salvarPerfil(p: Perfil) { this.perfil = { ...p }; await this.persistir(); }
 }
 
-function limpar(r: Registro): Registro {
+/** Copia só o que é dado válido do registro (sem NaN, sem texto vazio). */
+export function limparRegistro(r: Registro): Registro {
   const o: Registro = { data: r.data };
   if (r.peso != null && Number.isFinite(r.peso)) o.peso = r.peso;
   if (r.kcal != null && Number.isFinite(r.kcal)) o.kcal = r.kcal;
   if (r.nota?.trim()) o.nota = r.nota.trim();
   if (r.pesoEstimado && o.peso != null) o.pesoEstimado = true;
   if (r.itens?.length) o.itens = r.itens.map(i => ({ ...i }));
+  if (r.treino?.feito) o.treino = { ...r.treino };
   return o;
 }

@@ -1,27 +1,21 @@
 /**
  * Tudo que depende de onde o app roda (navegador, Tauri desktop, Tauri mobile) fica aqui.
- * Hoje: implementação de navegador (localStorage + download de arquivo).
- * No Tauri: trocar ArmazemLocal por SQLite (tauri-plugin-sql) e salvarArquivo por plugin-fs.
+ * Armazenamento: SQLite no app de desktop (tauri-plugin-sql), localStorage no navegador.
+ * Ainda falta: trocar salvarArquivo por plugin-fs no Tauri.
  */
-import { ArmazemMemoria, PERFIL_PADRAO, type Perfil, type Registro } from '@natty-fit/core';
+import { ArmazemMemoria, ArmazemSql, PERFIL_PADRAO, validarPacote, type ArmazemApp, type BancoSql, type Pacote } from '@natty-fit/core';
+import { emTauri } from './cerebro.ts';
+
+export type { Pacote };
 
 const CHAVE = 'natty-fit:v1';
 
-export interface Pacote {
-  app: 'natty-fit';
-  versao: 1;
-  exportadoEm: string;
-  perfil: Perfil;
-  registros: Registro[];
-}
-
-export class ArmazemLocal extends ArmazemMemoria {
+/** Navegador: guarda tudo no localStorage (dados só neste navegador). */
+export class ArmazemLocal extends ArmazemMemoria implements ArmazemApp {
   constructor() {
     super();
-    try {
-      const raw = localStorage.getItem(CHAVE);
-      if (raw) this.carregar(JSON.parse(raw) as Pacote);
-    } catch { /* dado corrompido: começa vazio */ }
+    const legado = lerLegado();
+    if (legado) this.carregar(legado);
   }
   carregar(p: Pick<Pacote, 'perfil' | 'registros'>) {
     this.regs.clear();
@@ -36,7 +30,7 @@ export class ArmazemLocal extends ArmazemMemoria {
     localStorage.setItem(CHAVE, JSON.stringify({ perfil, registros }));
   }
   async restaurar(p: Pacote) {
-    if (p?.app !== 'natty-fit' || !Array.isArray(p.registros)) throw new Error('Arquivo de backup inválido.');
+    if (!validarPacote(p)) throw new Error('Arquivo de backup inválido.');
     this.carregar(p);
     await this.persistir();
   }
@@ -44,6 +38,32 @@ export class ArmazemLocal extends ArmazemMemoria {
     localStorage.removeItem(CHAVE);
     this.carregar({ perfil: { ...PERFIL_PADRAO }, registros: [] });
   }
+}
+
+/** Os dados que versões antigas guardavam no navegador. Nunca são apagados por aqui. */
+function lerLegado(): Pacote | null {
+  try {
+    const raw = localStorage.getItem(CHAVE);
+    if (!raw) return null;
+    const o = JSON.parse(raw) as Partial<Pacote>;
+    return { app: 'natty-fit', versao: 1, exportadoEm: '', perfil: { ...PERFIL_PADRAO, ...o.perfil }, registros: Array.isArray(o.registros) ? o.registros : [] };
+  } catch { return null; /* dado corrompido: começa vazio */ }
+}
+
+/**
+ * Abre o armazém certo para onde o app roda:
+ *  - app de desktop (Tauri): SQLite no disco; na primeira vez, importa em silêncio o que havia no localStorage;
+ *  - navegador: localStorage.
+ */
+export async function abrirArmazem(): Promise<ArmazemApp> {
+  if (!emTauri()) return new ArmazemLocal();
+  const { default: Database } = await import('@tauri-apps/plugin-sql');
+  const db = await Database.load('sqlite:natty-fit.db');
+  const banco: BancoSql = {
+    async executar(sql, params = []) { await db.execute(sql, params); },
+    async consultar<T>(sql: string, params: unknown[] = []) { return db.select<T[]>(sql, params); },
+  };
+  return ArmazemSql.abrir(banco, lerLegado() ?? undefined);
 }
 
 export function salvarArquivo(nome: string, conteudo: string, tipo = 'text/plain') {

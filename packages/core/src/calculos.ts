@@ -9,6 +9,7 @@ export interface DiaSerie {
   kcal?: number;
   nota?: string;
   pesoEstimado?: boolean;
+  treino?: boolean;
   /** Média das pesagens dos últimos 7 dias corridos (inclui hoje). */
   media7?: number;
   /** Média das calorias registradas nos últimos 7 dias corridos. */
@@ -36,7 +37,7 @@ export function serie(rs: Registro[], ate: DataISO = hojeISO()): DiaSerie[] {
   const out: DiaSerie[] = [];
   for (let d = regs[0]!.data; d <= fim; d = somarDias(d, 1)) {
     const r = porData.get(d);
-    out.push({ data: d, peso: r?.peso, kcal: r?.kcal, nota: r?.nota, pesoEstimado: r?.pesoEstimado });
+    out.push({ data: d, peso: r?.peso, kcal: r?.kcal, nota: r?.nota, pesoEstimado: r?.pesoEstimado, ...(r?.treino?.feito ? { treino: true } : {}) });
   }
   out.forEach((dia, i) => {
     const jan = out.slice(Math.max(0, i - 6), i + 1);
@@ -157,7 +158,36 @@ export function porDiaDaSemana(s: DiaSerie[], janela = 84): (number | null)[] {
   return soma.map((v, i) => (n[i] ? v / n[i] : null));
 }
 
+export interface ResumoTreino {
+  /** treinos nos últimos 7 dias (hoje incluso) */
+  semana: number;
+  /** treinos nos últimos 30 dias */
+  mes: number;
+  ultimo?: DataISO;
+  /** dias desde o último treino (0 = treinou hoje) */
+  diasDesdeUltimo?: number;
+  /** maior intervalo sem treinar nas últimas 4 semanas (dia sim, dia não = 1) */
+  maiorPausa?: number;
+}
+
+/** Constância de treino: quantos dias treinou, sem exigir sequência (dia sim, dia não conta). */
+export function resumoTreino(s: DiaSerie[]): ResumoTreino {
+  const dias = s.filter(d => d.treino);
+  const conta = (n: number) => s.slice(-n).filter(d => d.treino).length;
+  const ultimo = dias.at(-1)?.data;
+  const fim = s.at(-1)?.data;
+  const recentes = dias.filter(d => fim != null && diasEntre(d.data, fim) < 28).map(d => d.data);
+  let maiorPausa: number | undefined;
+  for (let i = 1; i < recentes.length; i++) maiorPausa = Math.max(maiorPausa ?? 0, diasEntre(recentes[i - 1]!, recentes[i]!) - 1);
+  return {
+    semana: conta(7), mes: conta(30),
+    ...(ultimo ? { ultimo, diasDesdeUltimo: fim ? diasEntre(ultimo, fim) : undefined } : {}),
+    ...(maiorPausa != null ? { maiorPausa } : {}),
+  };
+}
+
 export interface Resumo {
+  treino: ResumoTreino;
   serie: DiaSerie[];
   vazio: boolean;
   hoje?: DiaSerie;
@@ -209,6 +239,7 @@ export function resumo(rs: Registro[], perfil: Pick<Perfil, 'metaPeso' | 'metaKc
     aderencia: aderencia(s, perfil.metaKcal),
     porDiaDaSemana: porDiaDaSemana(s),
     progresso,
-    diasRegistrados: s.filter(d => d.peso != null || d.kcal != null).length,
+    diasRegistrados: s.filter(d => d.peso != null || d.kcal != null || d.treino).length,
+    treino: resumoTreino(s),
   };
 }
