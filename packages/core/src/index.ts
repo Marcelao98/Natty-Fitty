@@ -11,6 +11,7 @@ export * from './alimentos/index.ts';
 export * from './refeicao.ts';
 export * from './falas.ts';
 export * from './cerebro.ts';
+export * from './ferramentas.ts';
 export * from './cerebro-benjamim.ts';
 export * from './natty.ts';
 export * from './armazem-memoria.ts';

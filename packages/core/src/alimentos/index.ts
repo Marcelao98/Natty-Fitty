@@ -214,6 +214,9 @@ function sugerirMedidas(m: MedidaIbge | null): string[] {
 /** `id`: alimento da TACO escolhido pelo modelo a partir de `buscar_alimento` (o app confere que existe). */
 const macro = (v: number | null, fator: number) => (v == null ? null : Math.round(v * fator * 10) / 10);
 
+/** Medidas caseiras do IBGE para o alimento ("fatia (20 g)"), até 3, as mais usadas primeiro. */
+export const medidasCaseiras = (consulta: string, nomeTaco?: string): string[] => sugerirMedidas(buscarMedidas(consulta, nomeTaco));
+
 export interface ItemPedido { alimento: string; quantidade?: number; unidade?: string; id?: number }
 
 export type ItemResolvido =

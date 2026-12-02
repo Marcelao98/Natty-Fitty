@@ -116,7 +116,7 @@ describe('conversa com cérebro', () => {
     const a = new ArmazemMemoria();
     const r = await conversar('quantas calorias tem uma banana?', a, { hoje: H, cerebro: fila });
     expect(prompts).toHaveLength(2);
-    expect(prompts[1]).toMatch(/Resultado da consulta à TACO[\s\S]*Banana, prata, crua — 75 g = 74 kcal/);
+    expect(prompts[1]).toMatch(/Resultado das suas consultas[\s\S]*Banana, prata, crua — 75 g = 74 kcal/);
     expect(r.mensagens).toEqual(['Uma banana prata tem 74 kcal, mestre.']);
     expect(await a.listar()).toEqual([]);
   });

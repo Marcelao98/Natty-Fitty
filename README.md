@@ -58,6 +58,8 @@ natty  ▸ Registrado, mestre:
 | 🥗 **Calorias que não são inventadas** | Cada número vem da **TACO** (UNICAMP) e das medidas caseiras do **IBGE**, com a conta e a fonte na tela. A IA só traduz a frase em itens. |
 | 🤔 **Pergunta quando não sabe** | Faltou a quantidade? Ela sugere as medidas ("4 colheres de sopa, 1 concha…"). Ficou em dúvida sobre o alimento? Ela pergunta "é isso?". |
 | ✏️ **Corrige de verdade** | Ela vê o que já foi registrado no dia e consegue apagar o que estiver errado ou repetido. Também não diz "corrigi" sem ter corrigido. |
+| 🏋️ **Treino sem atrito** | "treinei perna", "fui na academia": um toque e o dia fica marcado. Sem séries nem repetições obrigatórias; a Natty só olha a constância (dia sim, dia não conta). |
+| 🥩 **Macros por refeição** | Cada item guarda proteína, carboidrato, gordura e fibra, e a refeição (dita por você ou deduzida do horário). Dia só com "1800 kcal" continua valendo, como "sem detalhe". |
 | 📈 **Painel que explica** | Média de 7 dias, ritmo das últimas 4 semanas, projeção até a meta, gasto diário estimado, constância e um mapa dos dias registrados. |
 | 🔒 **Seus dados são seus** | Tudo fica no seu aparelho. Exporta e importa CSV e backup quando quiser. |
 | 🛟 **Segura** | Não aceita metas extremas, não age como médica e acolhe quando o assunto é culpa ou sofrimento (CVV 188). |
@@ -90,7 +92,7 @@ flowchart LR
 
 O princípio: **o modelo decide, o código executa.**
 
-- A IA devolve só um JSON com a **fala** e as **ações** (`refeicao`, `peso`, `kcal`, `consultar`, `remover`).
+- A IA devolve um JSON com a **fala** e as **ações** (`refeicao`, `peso`, `kcal`, `treino`, `remover`). Antes de responder ela pode **consultar** o app (`buscar_alimento`, `ver_dia`, `ver_historico`), só leitura, até 4 rodadas, e escolhe o alimento pelo `id` da TACO.
 - O app **valida** cada ação, **calcula** pela tabela e **grava**. Calorias de comida nunca saem da IA.
   Se ela tentar lançar um número que você não disse, o app recusa e avisa.
 - Se um agente falhar (limite de uso, sem login, offline), a fila passa para o próximo. Se nenhum

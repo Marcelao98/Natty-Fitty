@@ -34,6 +34,11 @@ Antes, `peso 74,5` e `1800 kcal` curtos ainda passavam pelas regras mesmo com IA
 - `posso tomar uma coca?` caía como assunto médico.
 - Trava de calorias do modelo aceitava qualquer número da frase (até o "130" de "130 g de arroz").
 
+### Qualidade da base (teste novo: `alimentos.qualidade.test.ts`)
+Ids e nomes únicos, nada negativo, calorias batem com os macros (4/4/9), alimentos básicos resolvem pro item certo e as lacunas
+conhecidas não crescem. O gerador agora **avisa** (e com `--estrito` aborta) quando uma linha fica de fora ou sem macros.
+Óleos/azeites e cachaça vêm sem macros ("NA" na TACO) e ficam "sem detalhe".
+
 ### Escolha do alimento (consertado em 01/12)
 - "pão de forma" caía em "Pão, aveia, forma": quatro itens empatavam na busca e ganhava o primeiro da lista. A TACO
   não tem pão de forma branco; agora usa o mais próximo (de forma integral) e a Natty mostra o nome do item.
@@ -58,25 +63,38 @@ cabeça, porque o app promete que todo número vem da TACO.
 | "tomei um copo de leite" | **a base não tem leite de vaca líquido** (veja abaixo); hoje a Natty diz que não achou, em vez de errar |
 | "treinei perna", "fui na academia" | treino ainda não existe no modelo |
 
-## Fase 1 — Dados ⬜
-Pronto quando: dados antigos abrem sem aviso e a soma dos itens bate com o total do dia.
-- ⬜ SQLite no Tauri no lugar do `localStorage` (migração silenciosa; backup mantido).
-- ⬜ Item de alimento ganha `carb`, `gord`, `fibra` (a TACO já tem) e `refeicao` (café/almoço/jantar/lanche),
-  deduzida do que a pessoa disse ou do horário, **sem perguntar**.
-- ⬜ Valores gravados no item (não recalcular da TACO depois). Totais do dia são derivados da soma dos itens.
-- ⬜ Dia só com kcal ("1800 kcal") continua válido: aparece como "sem detalhe", sem aviso.
-- ⬜ Treino no registro do dia: `treinei perna` marca o dia. Zero detalhe obrigatório.
-- ⬜ Consertar os bugs de quantidade ("60 de batata") achados pela régua.
+## Fase 1 — Dados ✅ (código e testes; falta rodar o app de desktop)
+Pronto quando: dados antigos abrem sem aviso e a soma dos itens bate com o total do dia. (Testado.)
+- ✅ SQLite no desktop (`tauri-plugin-sql`): uma linha por dia, itens em JSON, gravação atômica. Na primeira abertura
+  importa em silêncio o que havia no `localStorage` (que nunca é apagado). No navegador continua o `localStorage`.
+- ✅ Item de alimento grava `proteina`, `carb`, `gord`, `fibra`, `tacoId` e `refeicao`, já calculados para a porção.
+- ✅ Refeição (café/almoço/lanche/jantar/ceia): a que a pessoa disse; senão, o horário (só para hoje). **Nunca é perguntada.**
+- ✅ Totais do dia e % de macros (4/4/9) **derivados** dos itens (`macros.ts`). Dia só com kcal fica "sem detalhe", com a
+  `cobertura` dizendo que fração das calorias tem detalhe.
+- ✅ Migração silenciosa: itens antigos (só proteína) ganham os macros pelo nome exato da TACO; o que não bate fica como está.
+- ✅ Treino no registro do dia ("treinei perna", "fui na academia", "treino B feito"): um toque, grupo opcional, e
+  "hoje não treinei" não marca. Constância no resumo (7 e 30 dias, dias desde o último, maior pausa).
+- ✅ Import de CSV agora **mescla** de verdade (antes substituía o dia inteiro e apagava itens/treino).
+- ✅ Bugs de quantidade ("60 de batata", "1 bife de 100 g", "1,5 pão", gramas sem vírgula).
+- ⚠️ **Não verificado em janela real:** o Rust compila (`cargo check`) e o SQL é testado com `node:sqlite`, mas ainda
+  ninguém abriu o app de desktop com o plugin. Rodar `pnpm app` e conferir que os dados antigos aparecem.
 
-## Fase 2 — Cérebro esperto ⬜
+## Fase 2 — Cérebro esperto ✅ (código e testes; falta testar com um agente de verdade)
 Pronto quando: a régua com IA sobe de acerto e a Natty pergunta menos à toa.
-- ⬜ Tirar do prompt o que "emburrece" o modelo (proibição de ferramentas, JSON obrigatório, limite de 5 frases).
-- ⬜ Ferramentas no lugar do JSON: `buscar_alimento`, `ver_dia`, `ver_historico`, `registrar_refeicao`,
-  `registrar_peso`, `registrar_treino`, `remover`. O código continua calculando pela TACO e gravando.
-- ⬜ Verificar no repositório do Benjamim se ele repassa ferramentas MCP; se não, o app expõe um endpoint local.
-- ⬜ Só as ferramentas da Natty liberadas pro agente (nada de shell nem arquivos).
-- ⬜ `AGENTS.md` enxuto: personalidade e segurança. Mais contexto (histórico maior, mais dias).
-- ⬜ Sem IA a Natty continua funcionando pelas regras (plano B).
+- ✅ Prompt sem as travas que emburreciam o modelo: saiu "NÃO use ferramentas" e o limite de 5 frases. Entrou conversa
+  livre, treino sem pedir série, "não pergunte o que dá pra deduzir". Contexto maior: 30 dias (era 14) e 12 mensagens (era 6),
+  mais macros de hoje e constância de treino.
+- ✅ **Ferramentas de consulta por texto** (sem depender de MCP nem do Benjamim): o modelo responde `{"ferramentas":[...]}`,
+  o app executa e devolve, até 4 rodadas: `buscar_alimento` (id, kcal, macros e medidas; marca o que o app escolheria
+  sozinho), `ver_dia` e `ver_historico`. Só leem.
+- ✅ O modelo escolhe o alimento pelo **`id` da TACO** (o app confere que existe): resolve "leite", "pão de forma" etc.
+- ✅ Ações novas do modelo: `treino` e `refeicao` com o rótulo da refeição.
+- ✅ Gravar continua só pelas ações validadas: calorias de comida só da TACO, `kcal` só se a pessoa disse o número
+  (gramas/kg/ml não contam), peso absurdo recusado, consulta nunca grava, modelo que não para de consultar cai nas regras.
+- ✅ Sem IA o app continua funcionando pelas regras (plano B).
+- ⚠️ **Não verificado com agente real:** os testes usam um modelo de mentira que segue o protocolo. Falta testar com
+  Claude Code/Codex pelo Benjamim e ajustar o prompt com frases reais. Se o Benjamim aceitar MCP, as ferramentas viram
+  MCP sem mudar o núcleo.
 
 ## Fase 3 — O que a pessoa vê ⬜
 Pronto quando: treino e macros aparecem sem a pessoa digitar nada além do que já digita.

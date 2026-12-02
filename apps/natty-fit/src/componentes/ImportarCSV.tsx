@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatar as f, importarCSV, type Campo, type Mapeamento, type ResultadoImportacao } from '@natty-fit/core';
+import { formatar as f, importarCSV, type Campo, type Mapeamento, type Registro, type ResultadoImportacao } from '@natty-fit/core';
 import { lerArquivo } from '../plataforma.ts';
 import { useDados } from '../estado.tsx';
 import { dataTxt } from './graficos.tsx';
@@ -21,7 +21,10 @@ export function ImportarCSV({ aoConcluir, cancelar }: { aoConcluir: (n: number) 
   async function confirmar() {
     if (!res) return;
     if (modo === 'substituir') await armazem.limpar();
-    await armazem.salvarVarios(res.registros);
+    // Mesclar de verdade: o CSV só traz peso, calorias e nota; os itens (macros) e o treino do dia ficam como estão.
+    const atuais = modo === 'mesclar' ? new Map((await armazem.listar()).map(r => [r.data, r])) : new Map<string, Registro>();
+    const definidos = (r: Registro) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined)) as unknown as Registro;
+    await armazem.salvarVarios(res.registros.map(r => ({ ...atuais.get(r.data), ...definidos(r) })));
     await recarregar();
     aoConcluir(res.registros.length);
   }

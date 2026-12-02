@@ -8,6 +8,7 @@ import { aplicar, falas, type Sorteio } from './falas.ts';
 import { formatar as f } from './numeros.ts';
 import { interpretar, type Intencao } from './parser.ts';
 import { lancamentos, montarPrompt, type FilaDeCerebros, type MensagemChat } from './cerebro.ts';
+import { executarFerramentas } from './ferramentas.ts';
 import { completa, descreverRefeicao, perguntarPendencias, resolverTodos, responderPendente, type Memoria } from './refeicao.ts';
 import { resolverItem, type ItemResolvido } from './alimentos/index.ts';
 import { refeicaoPorHorario } from './macros.ts';
@@ -44,6 +45,8 @@ export interface OpcoesConversa {
  * (calorias que a pessoa não disse, peso absurdo) valem sempre, para qualquer cérebro.
  */
 const SO_REGRAS = new Set<Intencao['tipo']>(['backup', 'medico', 'cuidado']);
+/** Quantas vezes o modelo pode consultar o app antes de responder. */
+const MAX_RODADAS = 4;
 
 /**
  * Números que a pessoa pode ter dado como CALORIAS. Fora: o que vem com unidade de massa/volume/idade
@@ -141,20 +144,30 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
       const base = { perfil, resumo: resumoAgora, hoje, historico: opcoes.historico, pendente, registroHoje: regs.find(x => x.data === hoje) };
       let r = await opcoes.cerebro.pensar(montarPrompt(texto, base), hoje, opcoes.sinal);
       pulados = r.pulados.map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro }));
-      // "consultar": o app responde com a TACO e a IA escreve a resposta final (uma rodada só).
-      const consulta = r.resposta.acoes.flatMap(a => (a.tipo === 'consultar' ? a.itens : []));
-      if (consulta.length) {
-        const resultado = textoConsulta(consulta.map(i => resolverItem(i, { usarPorcao: true })));
-        const r2 = await opcoes.cerebro.pensar(montarPrompt(texto, { ...base, consulta: resultado }), hoje, opcoes.sinal);
-        pulados.push(...r2.pulados.map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro })));
-        r = r2;
+      // Consultas de LEITURA antes da resposta final (buscar_alimento, ver_dia, ver_historico e o antigo "consultar").
+      // O app executa, devolve no prompt seguinte e o modelo decide. Até MAX_RODADAS; elas nunca gravam nada.
+      let consultas = '';
+      for (let rodada = 0; rodada < MAX_RODADAS; rodada++) {
+        const chamadas = r.resposta.ferramentas ?? [];
+        const antigas = r.resposta.acoes.flatMap(a => (a.tipo === 'consultar' ? a.itens : []));
+        if (!chamadas.length && !antigas.length) break;
+        const partes: string[] = [];
+        if (chamadas.length) partes.push(executarFerramentas(chamadas, { regs, hoje }));
+        if (antigas.length) partes.push(textoConsulta(antigas.map(i => resolverItem(i, { usarPorcao: true }))));
+        consultas += (consultas ? '\n\n' : '') + partes.join('\n\n');
+        const prox = await opcoes.cerebro.pensar(montarPrompt(texto, { ...base, consulta: consultas }), hoje, opcoes.sinal);
+        pulados.push(...prox.pulados.map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro })));
+        r = prox;
       }
+      // Ainda pedindo consulta depois das rodadas: não dá para confiar numa resposta sem ações. Cai nas regras.
+      if (r.resposta.ferramentas?.length) throw new Error('o modelo não chegou a uma resposta');
       usado = { id: r.cerebro.id, nome: r.cerebro.nome };
       // Calorias só entram se o NÚMERO foi dito pela pessoa; comida vira itens para a base de alimentos.
       const numerosDitos = numerosDeCalorias(texto);
       const novas = r.resposta.acoes.flatMap((a): Intencao[] => {
         if (a.tipo === 'peso') return [{ tipo: 'peso', kg: a.kg, data: a.data ?? hoje }];
-        if (a.tipo === 'refeicao') return a.itens.length ? [{ tipo: 'refeicao', itens: a.itens, data: a.data ?? hoje }] : [];
+        if (a.tipo === 'refeicao') return a.itens.length ? [{ tipo: 'refeicao', itens: a.itens, data: a.data ?? hoje, ...(a.refeicao ? { refeicao: a.refeicao } : {}) }] : [];
+        if (a.tipo === 'treino') return [{ tipo: 'treino', data: a.data ?? hoje, ...(a.grupo ? { grupo: a.grupo } : {}) }];
         if (a.tipo === 'remover') return [{ tipo: 'remover', numeros: a.numeros, data: hoje }];
         if (a.tipo === 'kcal') {
           if (numerosDitos.has(Math.round(a.kcal))) return [{ tipo: 'kcal', kcal: a.kcal, data: a.data ?? hoje, modo: a.modo ?? 'somar', descricao: a.descricao }];

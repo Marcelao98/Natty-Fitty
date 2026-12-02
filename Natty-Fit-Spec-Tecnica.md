@@ -32,30 +32,36 @@ conversar(texto: string, armazem: Armazem, opcoes?): Promise<Resposta>
 Qualquer canal (app, mensagens, Discord) chama isso. `Armazem` é a interface de armazenamento
 (`listar`, `salvar`, `remover`, `lerPerfil`, `salvarPerfil`...); cada plataforma tem a sua implementação.
 
-## Dados (estado atual)
+## Dados
 
-`Registro` (um por dia): `data`, `peso?`, `kcal?` (total do dia), `nota?` (texto livre), `itens?` (alimentos).
-`ItemConsumido`: `nome`, `gramas`, `kcal`, `proteina?`, `medida?`, `fonte`.
+`Registro` (um por dia): `data`, `peso?`, `kcal?` (total do dia), `nota?` (texto livre), `itens?`, `treino?`.
+`ItemConsumido`: `nome`, `gramas`, `kcal`, `proteina?`, `carb?`, `gord?`, `fibra?` (g, já calculados para a porção e
+gravados na hora), `medida?`, `fonte`, `tacoId?`, `refeicao?`.
+`Treino`: `{ feito: true, grupo? }`. Só marcar o dia; detalhe é opcional.
 
-Limitações conhecidas (tratadas na Fase 1 do roadmap):
-- só a proteína é gravada (carboidrato, gordura e fibra são calculados e descartados);
-- não há refeição (café/almoço/jantar) nem treino;
-- a nota recebe um resumo em texto gerado pelo app, misturado com o que a pessoa escreve;
-- persistência em `localStorage` (`natty-fit:v1`), sem banco.
-
-## Dados (alvo da Fase 1)
-
-- `ItemConsumido` ganha `carb`, `gord`, `fibra` (g) e `refeicao`; valores **gravados** no momento do registro.
-- Totais do dia (kcal e macros) são **derivados** da soma dos itens; dia com kcal sem itens é "sem detalhe".
-- `Registro.treino?: { feito: true; grupo?: string }`.
-- Divisão de calorias por macro: proteína ×4, carboidrato ×4, gordura ×9.
-- SQLite no Tauri, com migração silenciosa dos dados do `localStorage`.
+- Totais do dia e macros são **derivados** dos itens (`macros.ts`: `totaisDoDia`). Dia com calorias sem itens é
+  "sem detalhe" (`cobertura` < 1); nunca se inventa macro.
+- % de macros: proteína ×4, carboidrato ×4, gordura ×9 (somam 100).
+- Refeição: a que a pessoa disse; senão o horário (5–10 café, 10–15 almoço, 15–18 lanche, 18–22 jantar, 22–5 ceia); nunca é perguntada.
+- Migração silenciosa (`migrar.ts`): itens antigos completam os macros pelo nome exato da TACO.
+- Armazenamento: SQLite no desktop (`armazem-sql.ts`: tabela `registro` com itens em JSON, `perfil`, `meta` com a versão
+  do esquema; migrações só acrescentam); `localStorage` no navegador. Backup em JSON (`Pacote`).
 
 ## Cérebro (IA)
 
-`Cerebro` recebe um texto e devolve um texto. `FilaDeCerebros` tenta um por um (Claude Code, Codex, OpenCode via
-Benjamim) e põe quem falhou de castigo. Hoje o modelo responde um JSON `{ fala, acoes }` que o código valida e executa;
-a Fase 2 troca isso por ferramentas (busca na TACO, ver dia, registrar...) mantendo o código como único que grava.
+`Cerebro` recebe um texto e devolve um texto. `FilaDeCerebros` tenta um por um (Claude Code, Codex, OpenCode via Benjamim)
+e põe quem falhou de castigo.
+
+Com IA ligada, **as regras de leitura não interpretam a frase**: só ficam com a segurança (saúde/cuidado) e o `backup`.
+O modelo responde `{ "fala", "acoes" }` ou, para consultar antes, `{ "ferramentas": [...] }`.
+
+- **Ferramentas de leitura** (`ferramentas.ts`, por texto, sem MCP): `buscar_alimento`, `ver_dia`, `ver_historico`. Até 4
+  rodadas; nunca gravam.
+- **Ações** (o app valida e executa): `peso`, `refeicao` (itens com `id` opcional da TACO e `refeicao` opcional), `kcal`
+  (só se a pessoa disse o número), `treino`, `remover`.
+- O código é o único que calcula (TACO + IBGE) e grava. Travas: calorias só com número dito (gramas/kg/ml não contam),
+  peso absurdo recusado, `id` conferido, consulta e resposta final nunca misturam escrita.
+- Sem IA (ou se todos os agentes falharem), as regras (`parser.ts`, `refeicao.ts`) continuam como plano B.
 
 ## Métricas do painel
 
@@ -66,6 +72,7 @@ Média móvel de 7 dias (número principal), variação semanal, calorias do dia
 
 - `packages/core/src/*.test.ts`: núcleo (sem rede e sem dados reais).
 - `packages/core/src/regua.test.ts`: **régua de frases** (o que a Natty acerta e as lacunas conhecidas).
+- `dados.test.ts`, `armazem-sql.test.ts` (SQLite de verdade), `ferramentas.test.ts` (laço de consulta), `alimentos.qualidade.test.ts` (qualidade da base).
 - CI em `.github/workflows/ci.yml`: typecheck, testes e build da web.
 
 ## Fontes de dados de alimentos
