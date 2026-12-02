@@ -2,6 +2,7 @@ import { lerData, somarDias } from './datas.ts';
 import { lerNumero } from './numeros.ts';
 import type { DataISO, Refeicao } from './tipos.ts';
 import { refeicaoDaFrase } from './macros.ts';
+import { codigosNoTexto, gtinValido } from './openfoodfacts.ts';
 import { lerRefeicao } from './refeicao.ts';
 import type { ItemPedido } from './alimentos/index.ts';
 
@@ -13,6 +14,8 @@ export type Intencao =
   | { tipo: 'treino'; data: DataISO; grupo?: string }
   /** só vem do cérebro: números da lista de lançamentos de hoje */
   | { tipo: 'remover'; numeros: number[]; data: DataISO }
+  /** parece um código de barras mas o dígito verificador não confere (erro de digitação) */
+  | { tipo: 'codigo_invalido'; codigo: string }
   | { tipo: 'resumo' }
   | { tipo: 'backup' }
   | { tipo: 'ajuda' }
@@ -51,6 +54,22 @@ function lerTreino(texto: string, t: string, data: DataISO): Intencao | null {
   const letra = t.match(/\btreino ([abc])\b/)?.[1];
   const grupo = grupos.length ? grupos.join(' e ') : letra ? `treino ${letra.toUpperCase()}` : undefined;
   return { tipo: 'treino', data, ...(grupo ? { grupo } : {}) };
+}
+
+const UNID_PRODUTO = /(?:(\d+(?:[.,]\d+)?|um|uma|dois|duas|meia|meio)\s*)?(porcoes|porcao|pacotes?|embalagens?|latas?|garrafas?|caixas?|potes?|saches?|barras?|unidades?|kg|gramas?|gr|g|ml|litros?|l)\b/;
+const NUM_PALAVRA: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, meia: 0.5, meio: 0.5 };
+
+/** Quantidade de um produto de mercado: "30 g", "2 porções", "1 lata", "meia embalagem". Sem nada, a Natty pergunta. */
+function lerQuantidadeProduto(t: string): { quantidade?: number; unidade?: string } {
+  const sem = t.replace(/\d{8,14}/g, ' ');
+  const m = sem.match(UNID_PRODUTO);
+  if (!m) return {};
+  const bruto = m[1];
+  const q = bruto == null ? 1 : NUM_PALAVRA[bruto] ?? lerNumero(bruto);
+  if (q == null || q <= 0) return {};
+  const u = m[2]!;
+  const unidade = /^porc/.test(u) ? 'porção' : /^(pacote|embalagem|lata|garrafa|caixa|pote|sache|barra|unidade)/.test(u) ? 'embalagem' : /^(kg)$/.test(u) ? 'kg' : /^(g|gr|grama)/.test(u) ? 'g' : /^(ml)$/.test(u) ? 'ml' : /^(l|litro)/.test(u) ? 'l' : undefined;
+  return unidade ? { quantidade: q, unidade } : {};
 }
 
 /** Onde termina uma ideia dentro da frase: vírgula, ponto e vírgula, ponto, "e", "depois", "mais". */
@@ -128,6 +147,17 @@ export function interpretar(texto: string, hoje: DataISO): Intencao[] {
 
   const data = dataDaFrase(t, hoje);
   const out: Intencao[] = [];
+
+  // Código de barras de um produto de mercado ("comi 30 g do 7891000100103"): valores vêm do Open Food Facts, nunca do texto.
+  const codigos = codigosNoTexto(texto);
+  if (codigos.length) {
+    const item = lerQuantidadeProduto(t);
+    const qual = refeicaoDaFrase(t);
+    return [{ tipo: 'refeicao', data, ...(qual ? { refeicao: qual } : {}), itens: codigos.map(codigo => ({ alimento: 'produto', codigo, ...(codigos.length === 1 ? item : {}) })) }];
+  }
+  // Parece código de barras mas não confere: avisa, em vez de deixar o número virar outra coisa (peso, calorias...).
+  const falsoCodigo = (texto.match(/(?<![\d.,])\d{8,14}(?!\d)/g) ?? []).find(c => !gtinValido(c) && (c.length !== 8 && c.length !== 14 ? [12, 13].includes(c.length) : /(codigo|barras|ean|gtin)/.test(t)));
+  if (falsoCodigo) return [{ tipo: 'codigo_invalido', codigo: falsoCodigo }];
 
   const treino = lerTreino(texto, t, data);
   if (treino) out.push(treino);

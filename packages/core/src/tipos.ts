@@ -40,10 +40,38 @@ export interface ItemConsumido {
   /** Medida usada (ex.: "4 × colher de sopa") */
   medida?: string;
   /** de onde vem o número: TACO, USDA (complementos), ou a pessoa (calorias que ela mesma informou) */
-  fonte: 'TACO' | 'USDA' | 'pessoa';
+  fonte: 'TACO' | 'USDA' | 'OFF' | 'pessoa';
+  /** código de barras (só quando fonte = OFF) */
+  codigoBarras?: string;
   /** id do alimento na base (TACO 1–599; complementos USDA 1001+). O nome do campo é antigo: vale para as duas. */
   tacoId?: number;
   refeicao?: Refeicao;
+}
+
+/**
+ * Produto de mercado do Open Food Facts, já VALIDADO (ver openfoodfacts.ts). Valores por 100 g (ou por 100 ml, se `base` = 'ml').
+ * Quando a pessoa confirma o produto, este retrato fica no perfil e nunca mais muda (o histórico não depende de edições do OFF).
+ */
+export interface ProdutoOff {
+  codigo: string;
+  nome: string;
+  marca?: string;
+  /** texto da embalagem, como no OFF ("395 g") */
+  quantidade?: string;
+  /** peso/volume da embalagem inteira, se deu para ler com segurança */
+  embalagem?: number;
+  /** porção do rótulo */
+  porcao?: number;
+  porcaoTexto?: string;
+  base: 'g' | 'ml';
+  kcal: number;
+  prot: number | null;
+  gord: number | null;
+  carb: number | null;
+  fibra: number | null;
+  /** o que merece atenção (energia convertida de kJ, macros ausentes, aviso do próprio OFF...) */
+  avisos: string[];
+  consultadoEm: string;
 }
 
 export type Sexo = 'feminino' | 'masculino' | 'outro';
@@ -65,6 +93,10 @@ export interface Perfil {
    * Servem para a Natty não perguntar duas vezes a mesma coisa.
    */
   apelidos?: Record<string, number>;
+  /** Produtos de mercado que a PESSOA confirmou (código de barras → retrato dos valores). */
+  produtos?: Record<string, ProdutoOff>;
+  /** Consultar o Open Food Facts (internet) quando a pessoa der um código de barras. Padrão: sim. */
+  openFoodFacts?: boolean;
   /** Cérebro (LLM) via Benjamim. Sem isto, a Natty usa só as regras. */
   cerebro?: ConfigCerebro;
   /** Está usando dados fictícios de exemplo. */

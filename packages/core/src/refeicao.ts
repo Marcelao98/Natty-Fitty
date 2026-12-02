@@ -6,6 +6,7 @@
 import { FONTES, chaveBusca, fonteDe, resolverItem, unidadeConhecida, type ItemPedido, type ItemResolvido } from './alimentos/index.ts';
 import { formatar as f, lerNumero } from './numeros.ts';
 import type { DataISO, Refeicao } from './tipos.ts';
+import { descreverProduto } from './openfoodfacts.ts';
 
 const sa = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -111,15 +112,15 @@ export function resolverTodos(itens: ItemPedido[], confirmados = new Set<number>
 export const completa = (itens: ItemResolvido[]) => itens.every(i => i.ok && i.certeza);
 
 const linhaItem = (i: Extract<ItemResolvido, { ok: true }>) =>
-  `• ${i.taco.nome}: ${f(i.gramas, 0)} g${i.medida !== 'g' && i.medida !== 'ml' ? ` (${f(i.pedido.quantidade ?? 1, Number.isInteger(i.pedido.quantidade ?? 1) ? 0 : 1)} × ${i.medida.toLowerCase()})` : ''} = **${i.kcal} kcal**${fonteDe(i.taco) === 'USDA' ? ' · ≈ USDA' : ''}${i.porcaoPadrao ? ' · porção padrão' : ''}`;
+  `• ${i.taco.nome}: ${f(i.gramas, 0)} g${i.medida !== 'g' && i.medida !== 'ml' ? ` (${f(i.pedido.quantidade ?? 1, Number.isInteger(i.pedido.quantidade ?? 1) ? 0 : 1)} × ${i.medida.toLowerCase()})` : ''} = **${i.kcal} kcal**${fonteDe(i.taco) === 'USDA' ? ' · ≈ USDA' : fonteDe(i.taco) === 'OFF' ? ' · rótulo (OFF)' : ''}${i.porcaoPadrao ? ' · porção padrão' : ''}`;
 
 /** Texto do resumo de uma refeição resolvida (com fonte). */
 export function descreverRefeicao(itens: ItemResolvido[]): string {
   const ok = itens.filter((i): i is Extract<ItemResolvido, { ok: true }> => i.ok);
   const total = ok.reduce((a, i) => a + i.kcal, 0);
   const usouIbge = ok.some(i => i.medida !== 'g' && i.medida !== 'ml');
-  const usouTaco = ok.some(i => fonteDe(i.taco) === 'TACO'), usouUsda = ok.some(i => fonteDe(i.taco) === 'USDA');
-  const fontes = [usouTaco || !usouUsda ? FONTES.taco : null, usouUsda ? FONTES.usda : null, usouIbge ? FONTES.ibge : null].filter(Boolean).join(' · ');
+  const usou = (f: string) => ok.some(i => fonteDe(i.taco) === f);
+  const fontes = [usou('TACO') || (!usou('USDA') && !usou('OFF')) ? FONTES.taco : null, usou('USDA') ? FONTES.usda : null, usou('OFF') ? FONTES.off : null, usouIbge ? FONTES.ibge : null].filter(Boolean).join(' · ');
   return [...ok.map(linhaItem), `Total: **${total.toLocaleString('pt-BR')} kcal**. Fonte: ${fontes}.`].join('\n');
 }
 
@@ -128,12 +129,15 @@ export function perguntarPendencias(itens: ItemResolvido[]): string {
   const linhas: string[] = [];
   for (const i of itens) {
     const nome = i.pedido.alimento;
-    if (i.ok && !i.certeza) linhas.push(`• "${nome}": achei **${i.taco.nome}** ${fonteDe(i.taco) === 'USDA' ? 'na USDA (EUA)' : 'na TACO'}. É isso? (sim, ou diga o nome certo)`);
+    if (i.ok && !i.certeza && i.taco.produto) {
+      const av = i.taco.produto.avisos.length ? ` (${i.taco.produto.avisos.join('; ')})` : '';
+      linhas.push(`• Produto ${i.taco.produto.codigo}: **${descreverProduto(i.taco.produto)}**${av}. Open Food Facts é dado da comunidade: confira com o rótulo. É esse? (sim ou não)`);
+    } else if (i.ok && !i.certeza) linhas.push(`• "${nome}": achei **${i.taco.nome}** ${fonteDe(i.taco) === 'USDA' ? 'na USDA (EUA)' : 'na TACO'}. É isso? (sim, ou diga o nome certo)`);
     if (i.ok) continue;
     switch (i.motivo) {
       case 'sem_alimento': linhas.push(`• "${nome}": não achei na TACO. Me diga os ingredientes ou as calorias ("${nome} 500 kcal").`); break;
-      case 'sem_quantidade': linhas.push(`• ${i.taco!.nome}: quanto? ${i.medidas?.length ? `Ex.: ${i.medidas.join(', ')} ou gramas` : '(em gramas)'}${i.porcao ? ` · ou "porção" (${i.porcao} g)` : ''}`); break;
-      case 'sem_medida': linhas.push(`• ${i.taco!.nome}: não tenho a medida ${i.pedido.unidade ? `"${i.pedido.unidade}"` : '"unidade"'} para ele no IBGE. ${i.medidas?.length ? `Tenho: ${i.medidas.join(', ')}.` : ''} Ou diga em gramas.`); break;
+      case 'sem_quantidade': linhas.push(`• ${i.taco?.produto ? `Produto ${i.taco.produto.codigo}: **${descreverProduto(i.taco.produto)}** (Open Food Facts, confira com o rótulo)` : i.taco!.nome}: quanto? ${i.medidas?.length ? `Ex.: ${i.medidas.join(', ')} ou gramas` : '(em gramas)'}${i.porcao ? ` · ou "porção" (${i.porcao} g)` : ''}`); break;
+      case 'sem_medida': linhas.push(`• ${i.taco?.produto ? `Produto ${i.taco.produto.codigo}: **${descreverProduto(i.taco.produto)}**` : i.taco!.nome}: não tenho a medida ${i.pedido.unidade ? `"${i.pedido.unidade}"` : '"unidade"'} para ele no IBGE. ${i.medidas?.length ? `Tenho: ${i.medidas.join(', ')}.` : ''} Ou diga em gramas.`); break;
       case 'so_cru': linhas.push(`• "${nome}": a TACO só tem **${i.taco!.nome}**. Calcular o prato pronto com o valor do cru daria errado. Diga o peso cru em gramas, ou as calorias.`); break;
       case 'so_po': linhas.push(`• "${nome}": a TACO só tem **${i.taco!.nome}**, que é outro produto. Me diga as calorias do rótulo.`); break;
     }
@@ -164,8 +168,8 @@ export function responderPendente(texto: string, pend: RefeicaoPendente, apelido
   if (SIM.test(t)) {
     itens.forEach((it, i) => {
       if (!(it.ok && !it.certeza)) return;
-      refazer(i, it.pedido, { confirmado: true });
-      aprendeu.push({ chave: chaveBusca(it.pedido.alimento), id: it.taco.id });
+      refazer(i, it.pedido, { confirmado: true, usarPorcao: it.porcaoPadrao }); // mantém a porção que a pessoa escolheu
+      if (fonteDe(it.taco) !== 'OFF') aprendeu.push({ chave: chaveBusca(it.pedido.alimento), id: it.taco.id }); // produto de mercado tem o próprio retrato no perfil
     });
     return { tipo: 'atualizado', itens, aprendeu };
   }

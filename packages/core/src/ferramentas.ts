@@ -10,9 +10,16 @@ import { buscarTaco, fonteDe, medidasCaseiras } from './alimentos/index.ts';
 import { lancamentos, type ChamadaFerramenta } from './cerebro.ts';
 import { somarDias } from './datas.ts';
 import { NOME_REFEICAO, totaisDoDia } from './macros.ts';
-import type { DataISO, Registro } from './tipos.ts';
+import { descreverProduto, type ProvedorProdutos } from './openfoodfacts.ts';
+import type { DataISO, ProdutoOff, Registro } from './tipos.ts';
 
-export interface ContextoFerramentas { regs: Registro[]; hoje: DataISO }
+export interface ContextoFerramentas {
+  regs: Registro[]; hoje: DataISO;
+  /** consulta de produtos (Open Food Facts); ausente = desligada */
+  produtos?: ProvedorProdutos;
+  /** produtos que a pessoa já confirmou (perfil) */
+  snapshots?: Record<string, ProdutoOff>;
+}
 
 const n1 = (n: number | null | undefined) => (n == null ? '—' : String(Math.round(n * 10) / 10));
 const ehData = (d: unknown, hoje: DataISO): d is DataISO => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= hoje && d >= somarDias(hoje, -400);
@@ -67,12 +74,46 @@ function verHistorico(args: Record<string, unknown>, c: ContextoFerramentas): st
   return `Últimos ${dias} dias (${regs.length} com registro${media != null ? `, média ${media} kcal nos dias com calorias` : ''}, ${regs.filter(r => r.treino?.feito).length} com treino):\n${linhas.join('\n')}`;
 }
 
+const textoProduto = (p: ProdutoOff, confirmado: boolean) =>
+  `${descreverProduto(p)}${p.porcao != null ? ` · porção do rótulo ${p.porcao} ${p.base}` : ''}${p.embalagem != null ? ` · embalagem ${p.embalagem} ${p.base}` : ''}${p.avisos.length ? ` · avisos: ${p.avisos.join('; ')}` : ''}\n  ` +
+  (confirmado ? '(a pessoa JÁ confirmou este produto antes)' : '(AINDA NÃO confirmado: o app vai pedir a confirmação da pessoa antes de gravar)') +
+  `\n  Para registrar: {"alimento":"<nome>","codigo":"${p.codigo}","quantidade":N,"unidade":"g"|"ml"|"porção"|"embalagem"}`;
+
+async function buscarProduto(args: Record<string, unknown>, c: ContextoFerramentas): Promise<string> {
+  const codigo = typeof args.codigo === 'string' ? args.codigo.replace(/\D/g, '').slice(0, 14) : '';
+  const consulta = typeof args.consulta === 'string' ? args.consulta.trim().slice(0, 80) : '';
+  if (codigo) {
+    const guardado = c.snapshots?.[codigo];
+    if (guardado) return `Produto ${codigo}: ${textoProduto(guardado, true)}`;
+    if (!c.produtos) return 'A consulta ao Open Food Facts está desligada. Peça à pessoa as calorias do rótulo (não invente).';
+    const r = await c.produtos.porCodigo(codigo);
+    return r.ok ? `Produto ${codigo} (Open Food Facts, dado da comunidade): ${textoProduto(r.produto, false)}` : `Produto ${codigo} NÃO utilizável: ${r.detalhe} Peça as calorias do rótulo (não invente).`;
+  }
+  if (!consulta) return 'Passe o "codigo" (de barras) ou uma "consulta". O código é bem mais confiável.';
+  if (!c.produtos?.buscar) return 'A busca por nome não está disponível. Peça o código de barras ou as calorias do rótulo.';
+  const r = await c.produtos.buscar(consulta);
+  if (!r.ok) return `A busca por nome falhou: ${r.detalhe} Peça o código de barras ao usuário.`;
+  if (!r.produtos.length) return `Nenhum produto válido para "${consulta}"${r.descartados ? ` (${r.descartados} descartados por dados incompletos ou incoerentes)` : ''}. Peça o código de barras.`;
+  return `Produtos para "${consulta}" (Open Food Facts; busca por nome é instável e os dados são da comunidade, então confirme com a pessoa):\n` +
+    r.produtos.slice(0, 5).map(p => `- código ${p.codigo} · ${descreverProduto(p)}`).join('\n');
+}
+
 export function executarFerramenta(ch: ChamadaFerramenta, c: ContextoFerramentas): string {
   switch (ch.nome) {
+    case 'buscar_produto': return 'Esta consulta usa a internet: use executarFerramentasAsync.';
     case 'buscar_alimento': return buscarAlimento(ch.args);
     case 'ver_dia': return verDia(ch.args, c);
     case 'ver_historico': return verHistorico(ch.args, c);
   }
+}
+
+/** Como `executarFerramentas`, mas também consulta produtos pela internet (buscar_produto). */
+export async function executarFerramentasAsync(chs: ChamadaFerramenta[], c: ContextoFerramentas): Promise<string> {
+  const partes: string[] = [];
+  for (const ch of chs.slice(0, 5)) {
+    partes.push(`### ${ch.nome}(${JSON.stringify(ch.args)})\n${ch.nome === 'buscar_produto' ? await buscarProduto(ch.args, c) : executarFerramenta(ch, c)}`);
+  }
+  return partes.join('\n\n');
 }
 
 /** Executa as chamadas (no máximo 5) e junta os resultados num texto para o próximo prompt. */

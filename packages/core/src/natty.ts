@@ -8,10 +8,11 @@ import { aplicar, falas, type Sorteio } from './falas.ts';
 import { formatar as f } from './numeros.ts';
 import { interpretar, type Intencao } from './parser.ts';
 import { lancamentos, montarPrompt, type FilaDeCerebros, type MensagemChat } from './cerebro.ts';
-import { executarFerramentas } from './ferramentas.ts';
+import { executarFerramentasAsync } from './ferramentas.ts';
+import { gtinValido, type ProvedorProdutos } from './openfoodfacts.ts';
 import { fonteDe } from './alimentos/index.ts';
 import { completa, descreverRefeicao, perguntarPendencias, resolverTodos, responderPendente, type Memoria } from './refeicao.ts';
-import { resolverItem, type ItemResolvido } from './alimentos/index.ts';
+import { resolverItem, type ItemPedido, type ItemResolvido } from './alimentos/index.ts';
 import { refeicaoPorHorario } from './macros.ts';
 import type { Armazem, DataISO, Perfil, Refeicao, Registro } from './tipos.ts';
 
@@ -38,6 +39,8 @@ export interface OpcoesConversa {
   agora?: Date;
   /** Memória curta entre turnos (refeição esperando quantidade/confirmação). O canal guarda o objeto. */
   memoria?: Memoria;
+  /** Consulta de produtos de mercado por código de barras (Open Food Facts). Sem isso, a Natty pede as calorias do rótulo. */
+  produtos?: ProvedorProdutos;
 }
 
 /**
@@ -102,6 +105,25 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
   const totais = new Set<DataISO>();
   let dataDuvidas: DataISO | undefined;
   let rotuloDuvidas: Refeicao | undefined;
+  const ofAtivo = perfil.openFoodFacts !== false ? opcoes.produtos : undefined;
+  /**
+   * Itens com código de barras: usa o retrato que a pessoa já confirmou (perfil) ou consulta o Open Food Facts (validado).
+   * Quem falha vira aviso e SAI da conta: nunca se registra caloria de produto que não passou na validação.
+   */
+  const prepararProdutos = async (itens: ItemPedido[]): Promise<ItemPedido[]> => {
+    const prontos: ItemPedido[] = [];
+    for (const it of itens) {
+      if (!it.codigo) { prontos.push(it); continue; }
+      if (!gtinValido(it.codigo)) { msgs.push(`O código ${it.codigo} não é um código de barras válido (o último dígito não confere). Digite de novo ou me diga as calorias do rótulo, {t}.`); continue; }
+      const guardado = perfil.produtos?.[it.codigo];
+      if (guardado) { prontos.push({ ...it, alimento: guardado.nome, produto: guardado, produtoConfirmado: true }); continue; }
+      if (!ofAtivo) { msgs.push(`Não consultei o produto ${it.codigo}: a consulta ao Open Food Facts está desligada. Me diga as calorias do rótulo ("... kcal"), {t}.`); continue; }
+      const r = await ofAtivo.porCodigo(it.codigo);
+      if (r.ok) prontos.push({ ...it, alimento: r.produto.nome, produto: r.produto });
+      else msgs.push(`Não usei o produto ${it.codigo}: ${r.detalhe} Se quiser, me diga as calorias do rótulo, {t}.`);
+    }
+    return prontos;
+  };
   const refeicao = async (data: DataISO, itens: ItemResolvido[], rotulo?: Refeicao) => {
     // Refeição: a que a pessoa disse; senão, pelo horário (só para hoje). Nunca se pergunta.
     const qual = rotulo ?? (data === hoje ? refeicaoPorHorario(opcoes.agora ?? new Date()) : undefined);
@@ -112,7 +134,8 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
     const total = certos.reduce((a, i) => a + i.kcal, 0);
     r.kcal = (r.kcal ?? 0) + total;
     r.itens = [...(r.itens ?? []), ...certos.map(i => ({
-      nome: i.taco.nome, gramas: i.gramas, kcal: i.kcal, tacoId: i.taco.id,
+      nome: i.taco.nome, gramas: i.gramas, kcal: i.kcal,
+      ...(fonteDe(i.taco) === 'OFF' ? { codigoBarras: i.taco.codigo } : { tacoId: i.taco.id }),
       ...(i.prot != null ? { proteina: i.prot } : {}), ...(i.carb != null ? { carb: i.carb } : {}),
       ...(i.gord != null ? { gord: i.gord } : {}), ...(i.fibra != null ? { fibra: i.fibra } : {}),
       ...(qual ? { refeicao: qual } : {}),
@@ -121,6 +144,12 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
     }))];
     const resumoNota = certos.map(i => `${i.taco.nome.split(',')[0]} ${i.gramas}g (${i.kcal})`).join('; ');
     r.nota = r.nota ? `${r.nota}; ${resumoNota}` : resumoNota;
+    // Produto de mercado confirmado (está entre os "certos"): guarda o retrato dos valores no perfil, que nunca mais muda.
+    const novos = certos.filter(i => i.taco.produto && !perfil.produtos?.[i.taco.produto.codigo]);
+    if (novos.length) {
+      perfil.produtos = { ...(perfil.produtos ?? {}), ...Object.fromEntries(novos.map(i => [i.taco.produto!.codigo, i.taco.produto!])) };
+      await armazem.salvarPerfil(perfil);
+    }
     await armazem.salvar(r); alteradas.push(data);
     regs = await armazem.listar();
     let m = `Registrado${data !== hoje ? ` em ${dataCurta(data)}` : ''}, {t}:\n${descreverRefeicao(certos)}`;
@@ -159,7 +188,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
         const antigas = r.resposta.acoes.flatMap(a => (a.tipo === 'consultar' ? a.itens : []));
         if (!chamadas.length && !antigas.length) break;
         const partes: string[] = [];
-        if (chamadas.length) partes.push(executarFerramentas(chamadas, { regs, hoje }));
+        if (chamadas.length) partes.push(await executarFerramentasAsync(chamadas, { regs, hoje, produtos: ofAtivo, snapshots: perfil.produtos }));
         if (antigas.length) partes.push(textoConsulta(antigas.map(i => resolverItem(i, { usarPorcao: true, apelidos: perfil.apelidos }))));
         consultas += (consultas ? '\n\n' : '') + partes.join('\n\n');
         const prox = await opcoes.cerebro.pensar(montarPrompt(texto, { ...base, consulta: consultas }), hoje, opcoes.sinal);
@@ -235,7 +264,10 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
         break;
       }
       case 'refeicao':
-        await refeicao(it.data, resolverTodos(it.itens, undefined, false, perfil.apelidos), it.refeicao);
+        {
+          const itensProntos = await prepararProdutos(it.itens);
+          if (itensProntos.length) await refeicao(it.data, resolverTodos(itensProntos, undefined, false, perfil.apelidos), it.refeicao);
+        }
         break;
       case 'treino': {
         const r = doDia(it.data);
@@ -265,6 +297,9 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
         msgs.push(m);
         break;
       }
+      case 'codigo_invalido':
+        msgs.push(`O código ${it.codigo} não parece um código de barras válido (o último dígito não confere). Digite de novo ou me diga as calorias do rótulo, {t}.`);
+        break;
       case 'resumo': {
         const s = calcResumo(regs, perfil, hoje);
         msgs.push(falas.resumo({

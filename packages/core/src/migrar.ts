@@ -12,7 +12,7 @@ const POR_NOME = new Map(ALIMENTOS.map(a => [a.nome, a]));
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 export function migrarItem(i: ItemConsumido): ItemConsumido {
-  if (i.fonte === 'pessoa') return i;
+  if (i.fonte === 'pessoa' || i.fonte === 'OFF') return i; // calorias da pessoa e produtos de mercado: nada a recalcular
   const a = POR_NOME.get(i.nome);
   if (!a) return i;
   const f = i.gramas / 100;

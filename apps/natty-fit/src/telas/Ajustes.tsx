@@ -63,6 +63,14 @@ export function Ajustes() {
             </div>
           </div>
           <div className="holo">
+            <h3>Produtos de mercado</h3><div className="sub">Código de barras → calorias do rótulo, pelo Open Food Facts</div>
+            <label className="campo" style={{ marginTop: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
+              <input type="checkbox" checked={perfil.openFoodFacts !== false} onChange={e => void salvarPerfil({ openFoodFacts: e.target.checked })} />
+              <span>Consultar o Open Food Facts quando eu der um código de barras</span>
+            </label>
+            <p className="nota">Só consulta a internet quando você manda um código (ex.: "comi 30 g do 7891000100103"). São dados da comunidade: a Natty confere se os números fecham e sempre pergunta se o produto é esse antes de gravar. Depois de confirmado, os valores ficam guardados no seu aparelho.</p>
+          </div>
+          <div className="holo">
             <h3>Seus dados</h3><div className="sub">Ficam só neste aparelho. Faça backup de vez em quando.</div>
             <div className="lista-acoes">
               <button className="btn" onClick={() => void backup()}>◆ Salvar backup (.json)</button>
@@ -74,7 +82,7 @@ export function Ajustes() {
           <div className="holo">
             <h3>Sobre a Natty</h3>
             <p className="nota">A Natty acompanha números e motiva. Ela não é médica nem nutricionista e não aceita metas extremas: ritmo máximo de 1% do peso por semana e um piso de calorias por dia.</p>
-            <p className="fontes">Calorias dos alimentos: <b>TACO</b> — Tabela Brasileira de Composição de Alimentos, 4ª ed. rev. e ampl., NEPA/UNICAMP, 2011.<br />Medidas caseiras: <b>IBGE</b> — Pesquisa de Orçamentos Familiares 2008-2009, Tabela de medidas referidas para os alimentos consumidos no Brasil, 2011.</p>
+            <p className="fontes">Calorias dos alimentos: <b>TACO</b> — Tabela Brasileira de Composição de Alimentos, 4ª ed. rev. e ampl., NEPA/UNICAMP, 2011.<br />Medidas caseiras: <b>IBGE</b> — Pesquisa de Orçamentos Familiares 2008-2009, Tabela de medidas referidas para os alimentos consumidos no Brasil, 2011.<br />Alimentos que a TACO não tem: <b>USDA FoodData Central</b> (SR Legacy, domínio público). Produtos de mercado: <b>Open Food Facts</b> (dados da comunidade, ODbL).</p>
           </div>
         </div>
       </div>

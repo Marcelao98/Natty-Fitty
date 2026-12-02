@@ -10,8 +10,9 @@
 import tacoJson from './dados/taco.json' with { type: 'json' };
 import medidasJson from './dados/medidas.json' with { type: 'json' };
 import complementosJson from './dados/complementos.json' with { type: 'json' };
+import type { ProdutoOff } from '../tipos.ts';
 
-export type FonteAlimento = 'TACO' | 'USDA';
+export type FonteAlimento = 'TACO' | 'USDA' | 'OFF';
 /**
  * Um alimento da base, por 100 g. Sem `fonte` = TACO. Os da USDA (complementos) trazem `fdcId` e a descrição original,
  * para qualquer número poder ser conferido na fonte.
@@ -19,6 +20,8 @@ export type FonteAlimento = 'TACO' | 'USDA';
 export interface AlimentoTaco {
   id: number; nome: string; cat: string; kcal: number; prot: number | null; gord: number | null; carb: number | null; fibra: number | null;
   fonte?: FonteAlimento; fdcId?: number; original?: string; publicado?: string;
+  /** só produtos de mercado (Open Food Facts) */
+  codigo?: string; produto?: ProdutoOff;
 }
 export const fonteDe = (a: AlimentoTaco): FonteAlimento => a.fonte ?? 'TACO';
 interface MedidaIbge { n: string; p?: string; m: Record<string, number> }
@@ -35,6 +38,7 @@ export const FONTES = {
   taco: 'TACO 4ª ed. (NEPA/UNICAMP, 2011)',
   ibge: 'IBGE, POF 2008-2009 — medidas referidas',
   usda: 'USDA FoodData Central, SR Legacy (EUA; valor de referência, pode diferir do produto brasileiro)',
+  off: 'Open Food Facts (dados da comunidade; confira o rótulo)',
 } as const;
 
 // ---------- texto ----------
@@ -252,7 +256,15 @@ const macro = (v: number | null, fator: number) => (v == null ? null : Math.roun
 /** Medidas caseiras do IBGE para o alimento ("fatia (20 g)"), até 3, as mais usadas primeiro. */
 export const medidasCaseiras = (consulta: string, nomeTaco?: string): string[] => sugerirMedidas(buscarMedidas(consulta, nomeTaco));
 
-export interface ItemPedido { alimento: string; quantidade?: number; unidade?: string; id?: number }
+export interface ItemPedido {
+  alimento: string; quantidade?: number; unidade?: string; id?: number;
+  /** Produto de mercado pelo código de barras. Os VALORES nunca vêm de quem pede: vêm da consulta validada (`produto`). */
+  codigo?: string;
+  /** (interno) o produto já validado, preenchido pelo app depois de consultar o Open Food Facts ou ler o perfil */
+  produto?: ProdutoOff;
+  /** (interno) a pessoa já confirmou este produto antes (está no perfil) */
+  produtoConfirmado?: boolean;
+}
 
 export type ItemResolvido =
   | { ok: true; pedido: ItemPedido; taco: AlimentoTaco; gramas: number; kcal: number; prot: number | null; carb: number | null; gord: number | null; fibra: number | null; medida: string; porcaoPadrao: boolean; certeza: boolean }
@@ -262,7 +274,36 @@ export type ItemResolvido =
  * Transforma "4 colheres de arroz" em gramas e kcal, só com TACO + IBGE.
  * `usarPorcao`: aceita a "porção" padrão do IBGE quando falta quantidade.
  */
+/** Produto de mercado: unidades que fazem sentido são g/ml, "porção" (do rótulo) e "embalagem" (a inteira). */
+function resolverProduto(p: ItemPedido, opcoes: { usarPorcao?: boolean; confirmado?: boolean }): ItemResolvido {
+  const prod = p.produto;
+  if (!prod) return { ok: false, pedido: p, motivo: 'sem_alimento' };
+  const taco: AlimentoTaco = {
+    id: 0, nome: prod.nome + (prod.marca && !prod.nome.toLowerCase().includes(prod.marca.toLowerCase()) ? ` (${prod.marca})` : ''), cat: 'Produtos de mercado',
+    kcal: prod.kcal, prot: prod.prot, gord: prod.gord, carb: prod.carb, fibra: prod.fibra, fonte: 'OFF', codigo: prod.codigo, produto: prod,
+  };
+  const certeza = opcoes.confirmado === true || p.produtoConfirmado === true;
+  const medidas = [prod.porcao != null ? `porção (${prod.porcao} ${prod.base})` : null, prod.embalagem != null ? `embalagem (${prod.embalagem} ${prod.base})` : null].filter((x): x is string => x != null);
+  let gramas: number, medida: string, porcaoPadrao = false;
+  if (p.quantidade == null && !p.unidade) {
+    if (!opcoes.usarPorcao || prod.porcao == null) return { ok: false, pedido: p, motivo: 'sem_quantidade', taco, porcao: prod.porcao, medidas };
+    gramas = prod.porcao; medida = 'porção (rótulo)'; porcaoPadrao = true;
+  } else {
+    const q = p.quantidade ?? 1;
+    const u = sa(p.unidade ?? '').trim();
+    const direta = DIRETAS.find(([r]) => r.test(u));
+    if (direta) { gramas = q * direta[1]; medida = u.startsWith('m') || u.startsWith('l') ? 'ml' : 'g'; }
+    else if (/^porc(ao|oes)/.test(u) && prod.porcao != null) { gramas = q * prod.porcao; medida = 'porção (rótulo)'; }
+    // "1 lata" de um produto de 2 litros não pode virar 2 L calado: acima de 1 kg/L a embalagem não vale como unidade
+    else if (/^(embalagem|embalagens)$/.test(u) && prod.embalagem != null && prod.embalagem <= 1000) { gramas = q * prod.embalagem; medida = 'embalagem'; }
+    else return { ok: false, pedido: p, motivo: 'sem_medida', taco, porcao: prod.porcao, medidas };
+  }
+  const fator = gramas / 100;
+  return { ok: true, pedido: p, taco, gramas: Math.round(gramas), medida, porcaoPadrao, certeza, kcal: Math.round(prod.kcal * fator), prot: macro(prod.prot, fator), carb: macro(prod.carb, fator), gord: macro(prod.gord, fator), fibra: macro(prod.fibra, fator) };
+}
+
 export function resolverItem(p: ItemPedido, opcoes: { usarPorcao?: boolean; confirmado?: boolean; apelidos?: Record<string, number> } = {}): ItemResolvido {
+  if (p.codigo) return resolverProduto(p, opcoes);
   // "1 coxa de frango": a parte do animal também diz QUAL alimento é.
   const parte = sa(p.unidade ?? '').match(/^(sobrecoxa|coxa|asa|peito)/)?.[1];
   const consulta = parte && !sa(p.alimento).includes(parte) ? `${p.alimento} ${parte}` : p.alimento;
