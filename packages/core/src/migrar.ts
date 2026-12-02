@@ -5,14 +5,14 @@
  * macros que faltam saem da MESMA conta que seria feita na hora (valor da TACO × gramas / 100). Se o nome não
  * bate com nenhum alimento da TACO, o item fica como está ("sem detalhe") e nada é inventado.
  */
-import { TACO } from './alimentos/index.ts';
+import { ALIMENTOS } from './alimentos/index.ts';
 import type { ItemConsumido, Registro } from './tipos.ts';
 
-const POR_NOME = new Map(TACO.map(a => [a.nome, a]));
+const POR_NOME = new Map(ALIMENTOS.map(a => [a.nome, a]));
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 export function migrarItem(i: ItemConsumido): ItemConsumido {
-  if (i.fonte !== 'TACO') return i;
+  if (i.fonte === 'pessoa') return i;
   const a = POR_NOME.get(i.nome);
   if (!a) return i;
   const f = i.gramas / 100;

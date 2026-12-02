@@ -29,7 +29,7 @@ export interface TotaisDia {
 
 const KCAL_POR_G = { proteina: 4, carb: 4, gord: 9 } as const;
 const r1 = (n: number) => Math.round(n * 10) / 10;
-export const temDetalhe = (i: ItemConsumido) => i.fonte === 'TACO' && i.carb != null && i.gord != null && i.proteina != null;
+export const temDetalhe = (i: ItemConsumido) => i.fonte !== 'pessoa' && i.carb != null && i.gord != null && i.proteina != null;
 
 /** % de proteína, carboidrato e gordura nas calorias dos macros (4/4/9). Soma 100. */
 export function percentuaisMacros(m: Pick<Macros, 'proteina' | 'carb' | 'gord'>): { proteina: number; carb: number; gord: number } | undefined {

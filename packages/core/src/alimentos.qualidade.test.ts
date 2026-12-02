@@ -38,7 +38,7 @@ describe('qualidade da base TACO', () => {
     const cases: [string, RegExp][] = [
       ['arroz', /^Arroz, tipo 1, cozido/], ['feijão', /^Feijão, carioca, cozido/], ['ovo frito', /^Ovo, de galinha, inteiro, frito/],
       ['banana', /^Banana, prata/], ['mussarela', /^Queijo, mozarela/], ['presunto', /^Presunto/], ['paçoca', /^Paçoca/], ['batata doce cozida', /^Batata, doce, cozida/],
-      ['pão francês', /^Pão, trigo, francês/], ['pão de forma', /^Pão, trigo, forma/],
+      ['pão francês', /^Pão, trigo, francês/], ['pão de forma', /^Pão, de forma, branco/], ['leite', /^Leite, de vaca, integral, líquido/], ['macarrão cozido', /^Macarrão, trigo, cozido/], ['açaí', /^Açaí, polpa/],
     ];
     for (const [q, re] of cases) expect(buscarTaco(q, 1)[0]?.nome, q).toMatch(re);
   });

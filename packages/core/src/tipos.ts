@@ -39,8 +39,9 @@ export interface ItemConsumido {
   fibra?: number;
   /** Medida usada (ex.: "4 × colher de sopa") */
   medida?: string;
-  fonte: 'TACO' | 'pessoa';
-  /** id do alimento na TACO (só quando fonte = TACO) */
+  /** de onde vem o número: TACO, USDA (complementos), ou a pessoa (calorias que ela mesma informou) */
+  fonte: 'TACO' | 'USDA' | 'pessoa';
+  /** id do alimento na base (TACO 1–599; complementos USDA 1001+). O nome do campo é antigo: vale para as duas. */
   tacoId?: number;
   refeicao?: Refeicao;
 }
@@ -59,6 +60,11 @@ export interface Perfil {
   /** Meta de calorias por dia. */
   metaKcal?: number;
   tema: string;
+  /**
+   * Apelidos que a PESSOA confirmou ("leite" → o desnatado): chave do pedido → id do alimento. Nunca vêm de um modelo.
+   * Servem para a Natty não perguntar duas vezes a mesma coisa.
+   */
+  apelidos?: Record<string, number>;
   /** Cérebro (LLM) via Benjamim. Sem isto, a Natty usa só as regras. */
   cerebro?: ConfigCerebro;
   /** Está usando dados fictícios de exemplo. */

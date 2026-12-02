@@ -17,9 +17,15 @@ describe('base de alimentos', () => {
     expect(ok(resolverItem({ alimento: 'frango', quantidade: 1, unidade: 'coxa' })).taco.nome).toMatch(/^Frango, coxa/);
   });
   it('nunca mistura cru/pó com prato pronto e nunca troca de produto', () => {
-    expect(resolverItem({ alimento: 'macarrão', quantidade: 1, unidade: 'prato' })).not.toMatchObject({ ok: true, certeza: true });
+    // macarrão de prato = cozido (USDA); o cru da TACO nunca serve para um prato pronto
+    const macarrao = resolverItem({ alimento: 'macarrão', quantidade: 1, unidade: 'prato' });
+    expect(macarrao.ok && macarrao.taco.nome).toBe('Macarrão, trigo, cozido');
+    expect(macarrao.ok && macarrao.taco.nome).not.toMatch(/cru/);
+    // "leite" sem tipo: palpite (integral) mas SEMPRE confirma, porque integral e desnatado diferem quase 2×
     const leite = resolverItem({ alimento: 'leite', quantidade: 1, unidade: 'copo' });
-    if (leite.ok) { expect(leite.certeza).toBe(false); expect(leite.taco.nome).not.toMatch(/condensado|pó/); }
+    expect(leite).toMatchObject({ ok: true, certeza: false });
+    expect(leite.ok && leite.taco.nome).toBe('Leite, de vaca, integral, líquido');
+    expect(resolverItem({ alimento: 'leite desnatado', quantidade: 1, unidade: 'copo' })).toMatchObject({ ok: true, certeza: true });
   });
   it('sem quantidade, pergunta (ou usa a porção do IBGE se a pessoa pedir)', () => {
     expect(resolverItem({ alimento: 'arroz' })).toMatchObject({ ok: false, motivo: 'sem_quantidade' });

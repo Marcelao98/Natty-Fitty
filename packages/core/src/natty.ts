@@ -9,6 +9,7 @@ import { formatar as f } from './numeros.ts';
 import { interpretar, type Intencao } from './parser.ts';
 import { lancamentos, montarPrompt, type FilaDeCerebros, type MensagemChat } from './cerebro.ts';
 import { executarFerramentas } from './ferramentas.ts';
+import { fonteDe } from './alimentos/index.ts';
 import { completa, descreverRefeicao, perguntarPendencias, resolverTodos, responderPendente, type Memoria } from './refeicao.ts';
 import { resolverItem, type ItemResolvido } from './alimentos/index.ts';
 import { refeicaoPorHorario } from './macros.ts';
@@ -116,7 +117,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
       ...(i.gord != null ? { gord: i.gord } : {}), ...(i.fibra != null ? { fibra: i.fibra } : {}),
       ...(qual ? { refeicao: qual } : {}),
       medida: i.medida === 'g' || i.medida === 'ml' ? `${i.gramas} ${i.medida}` : `${f(i.pedido.quantidade ?? 1, Number.isInteger(i.pedido.quantidade ?? 1) ? 0 : 1)} × ${i.medida.toLowerCase()}`,
-      fonte: 'TACO' as const,
+      fonte: fonteDe(i.taco),
     }))];
     const resumoNota = certos.map(i => `${i.taco.nome.split(',')[0]} ${i.gramas}g (${i.kcal})`).join('; ');
     r.nota = r.nota ? `${r.nota}; ${resumoNota}` : resumoNota;
@@ -130,9 +131,15 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
 
   // Resposta a uma refeição pendente ("4 colheres", "sim", "porção", "não")
   if (mem?.pendente && intencoes.every(i => CONVERSA_SOLTA.has(i.tipo))) {
-    const passo = responderPendente(texto, mem.pendente);
+    const passo = responderPendente(texto, mem.pendente, perfil.apelidos);
     if (passo.tipo === 'cancelado') { delete mem.pendente; msgs.push('Tudo bem, {t}. Descartei essa refeição.'); intencoes = []; }
-    else if (passo.tipo === 'atualizado') { await refeicao(mem.pendente.data, passo.itens, mem.pendente.refeicao); intencoes = []; jaRespondeuPendente = true; }
+    else if (passo.tipo === 'atualizado') {
+      await refeicao(mem.pendente.data, passo.itens, mem.pendente.refeicao); intencoes = []; jaRespondeuPendente = true;
+      if (passo.aprendeu?.length) { // a pessoa confirmou/corrigiu: lembra, para não perguntar de novo
+        perfil.apelidos = { ...(perfil.apelidos ?? {}), ...Object.fromEntries(passo.aprendeu.map(a => [a.chave, a.id])) };
+        await armazem.salvarPerfil(perfil);
+      }
+    }
   }
 
   // Com IA ligada, ela conduz a conversa; as regras ficam com os comandos exatos e a segurança.
@@ -153,7 +160,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
         if (!chamadas.length && !antigas.length) break;
         const partes: string[] = [];
         if (chamadas.length) partes.push(executarFerramentas(chamadas, { regs, hoje }));
-        if (antigas.length) partes.push(textoConsulta(antigas.map(i => resolverItem(i, { usarPorcao: true }))));
+        if (antigas.length) partes.push(textoConsulta(antigas.map(i => resolverItem(i, { usarPorcao: true, apelidos: perfil.apelidos }))));
         consultas += (consultas ? '\n\n' : '') + partes.join('\n\n');
         const prox = await opcoes.cerebro.pensar(montarPrompt(texto, { ...base, consulta: consultas }), hoje, opcoes.sinal);
         pulados.push(...prox.pulados.map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro })));
@@ -228,7 +235,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
         break;
       }
       case 'refeicao':
-        await refeicao(it.data, resolverTodos(it.itens), it.refeicao);
+        await refeicao(it.data, resolverTodos(it.itens, undefined, false, perfil.apelidos), it.refeicao);
         break;
       case 'treino': {
         const r = doDia(it.data);

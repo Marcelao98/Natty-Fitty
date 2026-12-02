@@ -71,7 +71,10 @@ export const CASOS: Caso[] = [
   { frase: 'comi 1,5 pão e 2,5 colheres de arroz', confere: r => nItens(r) === 2 && kcalPerto(r, 305), nota: 'a vírgula decimal não separa itens ("1,5" virava "1" e "5")' },
 
   // ---- escolha do alimento: a 1ª palavra é o alimento; "de <alimento>" depois da unidade não é parte da unidade
-  { frase: 'comi 2 fatias de pão de forma', confere: r => nItens(r) === 1 && kcalPerto(r, 116, 5), nota: 'TACO não tem pão de forma branco: usa o de forma integral. Antes caía no "Pão, aveia, forma" e o alimento virava só "forma".' },
+  { frase: 'comi 2 fatias de pão de forma', confere: (r, m) => nItens(r) === 1 && kcalPerto(r, 122, 3) && r?.itens?.[0]?.fonte === 'USDA' && texto(m).includes('usda'), nota: 'TACO não tem pão de forma branco: vem da USDA e a resposta diz isso. Antes caía no "Pão, aveia, forma" e o alimento virava só "forma".' },
+  { frase: 'comi macarrão cozido 200g', confere: r => nItens(r) === 1 && kcalPerto(r, 316, 3) && r?.itens?.[0]?.fonte === 'USDA', nota: 'TACO só tem macarrão cru; o cozido vem da USDA (158 kcal/100 g)' },
+  { frase: 'tomei 200g de açaí', confere: (_r, m) => texto(m).includes('açaí, polpa, congelada') && !texto(m).includes('não achei'), nota: 'antes sumia ("não achei"): o filtro de "pó" casava com "polpa". Agora acha e confirma uma vez (polpa pura 58 x com xarope 110 kcal).' },
+  { frase: 'comi 100 g de espaguete', confere: (_r, m) => !texto(m).includes('não achei'), nota: 'espaguete = macarrão' },
   { frase: 'tomei um copo de leite', confere: (r, m) => !texto(m).includes('cabra') && !texto(m).includes('creme') && !texto(m).includes('canjica') && !texto(m).includes('chocolate'), nota: '"leite" nunca vira cabra, creme de leite, chocolate ao leite ou canjica' },
 
   // ---- treino: um toque, sem detalhe obrigatório
@@ -101,11 +104,7 @@ export const LACUNAS: Caso[] = [
     nota: 'Não entendida pelas regras (com IA o README mostra funcionando). Esperado: 3 itens.',
     confere: r => nItens(r) === 3,
   },
-  {
-    frase: 'tomei um copo de leite',
-    nota: 'Falta o leite de vaca líquido na base: as linhas 457 e 458 da TACO foram descartadas pelo gerador (ver ROADMAP). Esperado: ~140 kcal (copo médio).',
-    confere: r => (r?.kcal ?? 0) >= 100 && (r?.kcal ?? 0) <= 170,
-  },
+
 ];
 
 async function rodar(frase: string, dia: string) {

@@ -9,16 +9,32 @@
  */
 import tacoJson from './dados/taco.json' with { type: 'json' };
 import medidasJson from './dados/medidas.json' with { type: 'json' };
+import complementosJson from './dados/complementos.json' with { type: 'json' };
 
-export interface AlimentoTaco { id: number; nome: string; cat: string; kcal: number; prot: number | null; gord: number | null; carb: number | null; fibra: number | null }
+export type FonteAlimento = 'TACO' | 'USDA';
+/**
+ * Um alimento da base, por 100 g. Sem `fonte` = TACO. Os da USDA (complementos) trazem `fdcId` e a descrição original,
+ * para qualquer número poder ser conferido na fonte.
+ */
+export interface AlimentoTaco {
+  id: number; nome: string; cat: string; kcal: number; prot: number | null; gord: number | null; carb: number | null; fibra: number | null;
+  fonte?: FonteAlimento; fdcId?: number; original?: string; publicado?: string;
+}
+export const fonteDe = (a: AlimentoTaco): FonteAlimento => a.fonte ?? 'TACO';
 interface MedidaIbge { n: string; p?: string; m: Record<string, number> }
 
+/** Só a TACO oficial (591 alimentos). */
 export const TACO = tacoJson as AlimentoTaco[];
+/** Alimentos que a TACO não tem, da USDA FoodData Central (CC0). Ids 1001+. */
+export const COMPLEMENTOS = complementosJson as AlimentoTaco[];
+/** O que a busca enxerga: TACO primeiro (oficial, brasileira), complementos depois. */
+export const ALIMENTOS: AlimentoTaco[] = [...TACO, ...COMPLEMENTOS];
 const MEDIDAS = medidasJson as MedidaIbge[];
 
 export const FONTES = {
   taco: 'TACO 4ª ed. (NEPA/UNICAMP, 2011)',
   ibge: 'IBGE, POF 2008-2009 — medidas referidas',
+  usda: 'USDA FoodData Central, SR Legacy (EUA; valor de referência, pode diferir do produto brasileiro)',
 } as const;
 
 // ---------- texto ----------
@@ -38,8 +54,9 @@ const PADRAO_TACO: Record<string, string> = {
   feijao: 'Feijão, carioca, cozido', 'feijao preto': 'Feijão, preto, cozido', 'feijao carioca': 'Feijão, carioca, cozido',
   banana: 'Banana, prata, crua', ovo: 'Ovo, de galinha, inteiro, cozido/10minutos', 'ovo cozido': 'Ovo, de galinha, inteiro, cozido/10minutos',
   'ovo frito': 'Ovo, de galinha, inteiro, frito', 'pao de queijo': 'Pão, de queijo, assado', pao: 'Pão, trigo, francês',
-  // a TACO não tem pão de forma branco: o mais próximo é o de forma integral (a Natty mostra o nome do item usado)
-  'pao de forma': 'Pão, trigo, forma, integral',
+  // a TACO só tem pão de forma de aveia/glúten/milho/integral; o branco comum vem da USDA
+  'pao de forma': 'Pão, de forma, branco',
+  leite: 'Leite, de vaca, integral, líquido', 'leite integral': 'Leite, de vaca, integral, líquido',
   'pao frances': 'Pão, trigo, francês', cerveja: 'Cerveja, pilsen 2', coca: 'Refrigerante, tipo cola', 'coca cola': 'Refrigerante, tipo cola',
   refrigerante: 'Refrigerante, tipo cola', refri: 'Refrigerante, tipo cola', guarana: 'Refrigerante, tipo guaraná',
   cafe: 'Café, infusão 10%', frango: 'Frango, peito, sem pele, grelhado', 'peito de frango': 'Frango, peito, sem pele, grelhado',
@@ -58,6 +75,8 @@ const PADRAO_IBGE: Record<string, string> = {
   salada: 'alface', mussarela: 'queijo mussarela', queijo: 'queijo mussarela',
 };
 const chave = (s: string) => tokens(s).join(' ');
+/** Padrões que são só um PALPITE: o app mostra, pergunta uma vez e (com a confirmação) aprende. */
+const PADRAO_INCERTO = new Set(['leite']);
 const PADRAO_TACO_N = new Map(Object.entries(PADRAO_TACO).map(([k, v]) => [chave(k), v]));
 const PADRAO_IBGE_N = new Map(Object.entries(PADRAO_IBGE).map(([k, v]) => [chave(k), v]));
 const PREPARO_PEDIDO = /^(cozid[oa]|grelhad[oa]|assad[oa]|fervid[oa]|cru|crua)$/;
@@ -72,27 +91,41 @@ function padraoDe(q: string[]): string | undefined {
   return base && preparos.every(w => sa(base).includes(raiz(w))) ? base : undefined;
 }
 /** "bife de alcatra" → "carne bovina alcatra" (o corte manda; "bife" é só o formato). */
+/** Jeitos de falar que apontam pro mesmo alimento (já sem acento e no singular). */
+const SINONIMOS: Record<string, string[]> = {
+  espaguete: ['macarrao'], spaghetti: ['macarrao'], penne: ['macarrao'], talharim: ['macarrao'], parafuso: ['macarrao'], macarronada: ['macarrao'],
+  bolacha: ['biscoito'], kibe: ['quibe'], ketchup: ['catchup'], cachaca: ['cana', 'aguardente'], pinga: ['cana', 'aguardente'], hamburger: ['hamburguer'],
+};
 const expandir = (consulta: string) => {
-  const t = tokens(consulta);
+  const t = tokens(consulta).flatMap(w => SINONIMOS[w] ?? [w]);
   return t.length > 1 && (t[0] === 'bife' || t[0] === 'file') ? ['carne', 'bovina', ...t.slice(1)] : t;
 };
 
+/** Forma normalizada de um pedido (sem acento, singular, sinônimos resolvidos): é a chave dos apelidos aprendidos. */
+export const chaveBusca = (consulta: string) => expandir(consulta).join(' ');
+
 /** Grau de preparo preferido quando a pessoa não diz (cozido/grelhado antes de frito). */
 const bonusPreparo = (s: string) => (/cozid|grelhad|assad/.test(s) ? 1.5 : /refogad|ensopad/.test(s) ? 1 : /frit/.test(s) ? 0.3 : 0);
-const MODIFICADORES = ['condensad', 'instantane', 'achocolatad', ' po', 'desidratad', 'cristalizad', 'em calda', 'doce em', 'xarope', 'em conserva',
-  // outro bicho/produto: "leite" sozinho nunca vira leite de cabra, de coco ou fermentado
-  'cabra', 'fermentad', 'coco'];
+/**
+ * Produtos DIFERENTES do que foi pedido: nunca são escolhidos sozinhos por uma palavra genérica
+ * ("leite" não vira leite condensado, em pó, de cabra, de coco ou fermentado). Palavras inteiras: antes, " po" casava com "polpa".
+ */
+const MODIFICADORES: [RegExp, string][] = [
+  [/\bcondensad/, 'condensad'], [/\binstantane/, 'instantane'], [/\bachocolatad/, 'achocolatad'], [/\bpo\b/, 'po'],
+  [/\bdesidratad/, 'desidratad'], [/\bcristalizad/, 'cristalizad'], [/\bem calda\b/, 'em calda'], [/\bdoce em\b/, 'doce em'],
+  [/\bxarope\b/, 'xarope'], [/\bem conserva\b/, 'em conserva'], [/\bcabra\b/, 'cabra'], [/\bfermentad/, 'fermentad'], [/\bcoco\b/, 'coco'],
+];
 const COZIDOS = /cozid|grelhad|assad|refogad|frit|ensopad|preparad/;
 const CATS_COZIDAS = new Set(['Cereais e derivados', 'Leguminosas e derivados', 'Carnes e derivados', 'Pescados e frutos do mar', 'Ovos e derivados']);
 
-const TACO_TOK = TACO.map(a => ({ a, t: tokens(a.nome), s: sa(a.nome) }));
+const TACO_TOK = ALIMENTOS.map(a => ({ a, t: tokens(a.nome), s: sa(a.nome) }));
 
 /** Melhores alimentos da TACO para a consulta (o 1º é o escolhido). */
 export function buscarTaco(consulta: string, limite = 5, opcoes: { amplo?: boolean } = {}): AlimentoTaco[] {
   const q = expandir(consulta);
   if (!q.length) return [];
   const padrao = padraoDe(q);
-  const fixo = padrao ? TACO.find(a => a.nome === padrao) : undefined;
+  const fixo = padrao ? ALIMENTOS.find(a => a.nome === padrao) : undefined;
   // A 1ª palavra pedida é o alimento ("leite", "pão"); as outras só o qualificam. Se existe alimento que começa
   // com ela, só ele serve: "leite" nunca vira "Creme de Leite", "Chocolate ao leite" ou "Canjica com leite".
   // `amplo` (usado pelas ferramentas da IA): mostra também parecidos e produtos diferentes, pra o modelo escolher.
@@ -103,6 +136,7 @@ export function buscarTaco(consulta: string, limite = 5, opcoes: { amplo?: boole
     let p = acertos / q.length * 10;
     if (t[0] === q[0]) p += 2; // "Arroz, ..." para "arroz"
     p -= (t.length - acertos) * 0.25; // prefere nomes curtos/genéricos
+    if (fonteDe(a) === 'TACO') p += 0.5; // em empate, a tabela oficial brasileira vence
     const pediuPreparo = q.some(w => COZIDOS.test(w) || w === 'cru' || w === 'crua');
     if (!pediuPreparo) {
       if (CATS_COZIDAS.has(a.cat)) p += COZIDOS.test(s) ? bonusPreparo(s) : /\bcrua?\b/.test(s) ? -1.5 : 0;
@@ -112,7 +146,7 @@ export function buscarTaco(consulta: string, limite = 5, opcoes: { amplo?: boole
   }).filter((x): x is { a: AlimentoTaco; p: number; acertos: number; cabeca: boolean } => x != null && x.acertos >= Math.ceil(q.length / 2)
     && (x.cabeca || !temCabeca)
     // Produto diferente do que foi pedido (leite → leite condensado/em pó): nunca escolhe sozinho.
-    && (opcoes.amplo || !MODIFICADORES.some(m => sa(x.a.nome).includes(m) && !q.some(w => m.startsWith(w)))));
+    && (opcoes.amplo || !MODIFICADORES.some(([re, base]) => re.test(sa(x.a.nome)) && !q.some(w => base.startsWith(w)))));
   const lista = pontuados.sort((x, y) => y.p - x.p).map(x => x.a);
   return (fixo ? [fixo, ...lista.filter(a => a !== fixo)] : lista).slice(0, limite);
 }
@@ -195,11 +229,12 @@ export function gramasPorUnidade(unidade: string | undefined, medidas: MedidaIbg
   return null;
 }
 
-const PREPAROS = /^(cozid|grelhad|assad|refogad|frit|crua?|cozido10minuto|inteiro|tipo|1|2)/;
+const PREPAROS = /^(cozid|grelhad|assad|refogad|frit|crua?|cozido10minuto|inteiro|tipo|1|2|vaca|liquid|mesa|trigo)/;
 /** A escolha é segura quando veio da lista de padrões ou quando o nome da TACO não traz nada além do que foi pedido. */
 export function correspondenciaSegura(consulta: string, taco: AlimentoTaco): boolean {
   const q = expandir(consulta);
-  if (padraoDe(q) === taco.nome) return true;
+  // Palpite do app, mas a diferença entre as variações é grande (leite integral 61 x desnatado 34 kcal): confirma uma vez.
+  if (padraoDe(q) === taco.nome) return !PADRAO_INCERTO.has(q.join(' '));
   const extras = tokens(taco.nome).filter(t => !q.some(w => t === w || (w.length >= 4 && t.startsWith(w))) && !PREPAROS.test(t));
   return extras.length === 0;
 }
@@ -227,12 +262,14 @@ export type ItemResolvido =
  * Transforma "4 colheres de arroz" em gramas e kcal, só com TACO + IBGE.
  * `usarPorcao`: aceita a "porção" padrão do IBGE quando falta quantidade.
  */
-export function resolverItem(p: ItemPedido, opcoes: { usarPorcao?: boolean; confirmado?: boolean } = {}): ItemResolvido {
+export function resolverItem(p: ItemPedido, opcoes: { usarPorcao?: boolean; confirmado?: boolean; apelidos?: Record<string, number> } = {}): ItemResolvido {
   // "1 coxa de frango": a parte do animal também diz QUAL alimento é.
   const parte = sa(p.unidade ?? '').match(/^(sobrecoxa|coxa|asa|peito)/)?.[1];
   const consulta = parte && !sa(p.alimento).includes(parte) ? `${p.alimento} ${parte}` : p.alimento;
   // Se o modelo escolheu um id da TACO, vale (o app confere que ele existe); senão a busca decide.
-  const escolhido = p.id != null ? TACO.find(a => a.id === p.id) : undefined;
+  // Ou um apelido que a PESSOA confirmou antes ("leite" → o desnatado): vale e não pergunta de novo.
+  const aprendido = p.id == null ? opcoes.apelidos?.[chaveBusca(consulta)] : undefined;
+  const escolhido = p.id != null ? ALIMENTOS.find(a => a.id === p.id) : aprendido != null ? ALIMENTOS.find(a => a.id === aprendido) : undefined;
   const taco = escolhido ?? buscarTaco(consulta)[0];
   if (!taco) return { ok: false, pedido: p, motivo: 'sem_alimento' };
   const certeza = escolhido != null || opcoes.confirmado === true || correspondenciaSegura(consulta, taco);

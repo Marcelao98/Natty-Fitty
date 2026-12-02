@@ -6,7 +6,7 @@
  * (peso, refeição, treino...), que o app valida e calcula. Assim o modelo ganha liberdade para consultar e
  * pensar sem nunca ganhar o poder de gravar número por conta própria.
  */
-import { buscarTaco, medidasCaseiras } from './alimentos/index.ts';
+import { buscarTaco, fonteDe, medidasCaseiras } from './alimentos/index.ts';
 import { lancamentos, type ChamadaFerramenta } from './cerebro.ts';
 import { somarDias } from './datas.ts';
 import { NOME_REFEICAO, totaisDoDia } from './macros.ts';
@@ -21,13 +21,15 @@ function buscarAlimento(args: Record<string, unknown>): string {
   const consulta = typeof args.consulta === 'string' ? args.consulta.trim().slice(0, 80) : '';
   if (!consulta) return 'Faltou a "consulta" (o nome do alimento).';
   const limite = typeof args.limite === 'number' ? Math.max(1, Math.min(10, Math.round(args.limite))) : 6;
-  const certos = new Set(buscarTaco(consulta, 10).map(a => a.id));
-  const palpite = buscarTaco(consulta, 1)[0];
-  const lista = buscarTaco(consulta, limite, { amplo: true });
+  const estritos = buscarTaco(consulta, 10);
+  const certos = new Set(estritos.map(a => a.id));
+  const palpite = estritos[0];
+  // Primeiro as opções legítimas do pedido (o que o app aceitaria), depois os parecidos/outros produtos.
+  const lista = [...estritos, ...buscarTaco(consulta, 20, { amplo: true }).filter(a => !certos.has(a.id))].slice(0, limite);
   if (!lista.length) return `Nada parecido com "${consulta}" na TACO. Peça à pessoa os ingredientes ou as calorias (não invente).`;
   const linhas = lista.map(a => {
     const medidas = medidasCaseiras(consulta, a.nome);
-    return `- id ${a.id} · ${a.nome} · ${n1(a.kcal)} kcal/100 g · P ${n1(a.prot)} C ${n1(a.carb)} G ${n1(a.gord)} g${medidas.length ? ` · medidas: ${medidas.join(', ')}` : ''}${palpite?.id === a.id ? ' · ← o que o app escolheria sozinho' : certos.has(a.id) ? '' : ' · (outro produto/parecido, só use se for esse mesmo)'}`;
+    return `- id ${a.id} · ${a.nome} · ${n1(a.kcal)} kcal/100 g · P ${n1(a.prot)} C ${n1(a.carb)} G ${n1(a.gord)} g${fonteDe(a) === 'USDA' ? ' · fonte USDA (EUA, aproximado)' : ''}${medidas.length ? ` · medidas: ${medidas.join(', ')}` : ''}${palpite?.id === a.id ? ' · ← o que o app escolheria sozinho' : certos.has(a.id) ? '' : ' · (outro produto/parecido, só use se for esse mesmo)'}`;
   });
   return `Resultados para "${consulta}" (TACO, por 100 g; use o "id" na ação refeicao):\n${linhas.join('\n')}${palpite ? '' : '\n(O app NÃO teria escolhido nenhum sozinho: se nenhum for o que a pessoa comeu, pergunte a ela.)'}`;
 }

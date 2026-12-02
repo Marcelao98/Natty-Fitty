@@ -3,7 +3,7 @@
  * Quebra a frase em itens (regras ou cérebro), resolve cada item na TACO + IBGE e,
  * quando falta algo, a Natty pergunta. Nenhuma caloria é inventada.
  */
-import { FONTES, resolverItem, unidadeConhecida, type ItemPedido, type ItemResolvido } from './alimentos/index.ts';
+import { FONTES, chaveBusca, fonteDe, resolverItem, unidadeConhecida, type ItemPedido, type ItemResolvido } from './alimentos/index.ts';
 import { formatar as f, lerNumero } from './numeros.ts';
 import type { DataISO, Refeicao } from './tipos.ts';
 
@@ -104,21 +104,23 @@ export interface RefeicaoPendente { data: DataISO; itens: ItemResolvido[]; refei
 /** Estado da conversa entre turnos. O canal guarda este objeto (memória curta). */
 export interface Memoria { pendente?: RefeicaoPendente }
 
-export function resolverTodos(itens: ItemPedido[], confirmados = new Set<number>(), usarPorcao = false): ItemResolvido[] {
-  return itens.map((p, i) => resolverItem(p, { usarPorcao, confirmado: confirmados.has(i) }));
+export function resolverTodos(itens: ItemPedido[], confirmados = new Set<number>(), usarPorcao = false, apelidos?: Record<string, number>): ItemResolvido[] {
+  return itens.map((p, i) => resolverItem(p, { usarPorcao, confirmado: confirmados.has(i), apelidos }));
 }
 
 export const completa = (itens: ItemResolvido[]) => itens.every(i => i.ok && i.certeza);
 
 const linhaItem = (i: Extract<ItemResolvido, { ok: true }>) =>
-  `• ${i.taco.nome}: ${f(i.gramas, 0)} g${i.medida !== 'g' && i.medida !== 'ml' ? ` (${f(i.pedido.quantidade ?? 1, Number.isInteger(i.pedido.quantidade ?? 1) ? 0 : 1)} × ${i.medida.toLowerCase()})` : ''} = **${i.kcal} kcal**${i.porcaoPadrao ? ' · porção padrão' : ''}`;
+  `• ${i.taco.nome}: ${f(i.gramas, 0)} g${i.medida !== 'g' && i.medida !== 'ml' ? ` (${f(i.pedido.quantidade ?? 1, Number.isInteger(i.pedido.quantidade ?? 1) ? 0 : 1)} × ${i.medida.toLowerCase()})` : ''} = **${i.kcal} kcal**${fonteDe(i.taco) === 'USDA' ? ' · ≈ USDA' : ''}${i.porcaoPadrao ? ' · porção padrão' : ''}`;
 
 /** Texto do resumo de uma refeição resolvida (com fonte). */
 export function descreverRefeicao(itens: ItemResolvido[]): string {
   const ok = itens.filter((i): i is Extract<ItemResolvido, { ok: true }> => i.ok);
   const total = ok.reduce((a, i) => a + i.kcal, 0);
   const usouIbge = ok.some(i => i.medida !== 'g' && i.medida !== 'ml');
-  return [...ok.map(linhaItem), `Total: **${total.toLocaleString('pt-BR')} kcal**. Fonte: ${FONTES.taco}${usouIbge ? ` · ${FONTES.ibge}` : ''}.`].join('\n');
+  const usouTaco = ok.some(i => fonteDe(i.taco) === 'TACO'), usouUsda = ok.some(i => fonteDe(i.taco) === 'USDA');
+  const fontes = [usouTaco || !usouUsda ? FONTES.taco : null, usouUsda ? FONTES.usda : null, usouIbge ? FONTES.ibge : null].filter(Boolean).join(' · ');
+  return [...ok.map(linhaItem), `Total: **${total.toLocaleString('pt-BR')} kcal**. Fonte: ${fontes}.`].join('\n');
 }
 
 /** Pergunta o que falta, item a item. */
@@ -126,7 +128,7 @@ export function perguntarPendencias(itens: ItemResolvido[]): string {
   const linhas: string[] = [];
   for (const i of itens) {
     const nome = i.pedido.alimento;
-    if (i.ok && !i.certeza) linhas.push(`• "${nome}": achei **${i.taco.nome}** na TACO. É isso? (sim, ou diga o nome certo)`);
+    if (i.ok && !i.certeza) linhas.push(`• "${nome}": achei **${i.taco.nome}** ${fonteDe(i.taco) === 'USDA' ? 'na USDA (EUA)' : 'na TACO'}. É isso? (sim, ou diga o nome certo)`);
     if (i.ok) continue;
     switch (i.motivo) {
       case 'sem_alimento': linhas.push(`• "${nome}": não achei na TACO. Me diga os ingredientes ou as calorias ("${nome} 500 kcal").`); break;
@@ -145,21 +147,27 @@ const NAO = /^(nao|cancela|esquece|deixa|n)\b/;
 export type PassoPendente =
   | { tipo: 'nada' }
   | { tipo: 'cancelado' }
-  | { tipo: 'atualizado'; itens: ItemResolvido[] };
+  | { tipo: 'atualizado'; itens: ItemResolvido[]; aprendeu?: { chave: string; id: number }[] };
 
 /**
  * Aplica a resposta da pessoa a uma refeição pendente: "sim", "não", "porção",
  * "4 colheres", "arroz 4 colheres", "o arroz era integral"...
  */
-export function responderPendente(texto: string, pend: RefeicaoPendente): PassoPendente {
+export function responderPendente(texto: string, pend: RefeicaoPendente, apelidos?: Record<string, number>): PassoPendente {
   const t = sa(texto).trim();
   if (NAO.test(t)) return { tipo: 'cancelado' };
   const itens = [...pend.itens];
-  const refazer = (i: number, p: ItemPedido, opc: { usarPorcao?: boolean; confirmado?: boolean } = {}) => { itens[i] = resolverItem(p, opc); };
+  const refazer = (i: number, p: ItemPedido, opc: { usarPorcao?: boolean; confirmado?: boolean } = {}) => { itens[i] = resolverItem(p, { ...opc, apelidos }); };
+  /** Só o que a PESSOA confirmou ou corrigiu vira apelido (nunca a escolha de um modelo). */
+  const aprendeu: { chave: string; id: number }[] = [];
 
   if (SIM.test(t)) {
-    itens.forEach((it, i) => { if (it.ok && !it.certeza) refazer(i, it.pedido, { confirmado: true }); });
-    return { tipo: 'atualizado', itens };
+    itens.forEach((it, i) => {
+      if (!(it.ok && !it.certeza)) return;
+      refazer(i, it.pedido, { confirmado: true });
+      aprendeu.push({ chave: chaveBusca(it.pedido.alimento), id: it.taco.id });
+    });
+    return { tipo: 'atualizado', itens, aprendeu };
   }
   if (/\bporc(ao|oes)\b/.test(t) && !/\d/.test(t)) {
     itens.forEach((it, i) => { if (!it.ok && it.motivo === 'sem_quantidade') refazer(i, it.pedido, { usarPorcao: true }); });
@@ -175,7 +183,11 @@ export function responderPendente(texto: string, pend: RefeicaoPendente): PassoP
     if (alvo >= 0) {
       const antigo = itens[alvo]!.pedido;
       // "o arroz era integral": troca o nome e mantém a quantidade
+      const perguntado = itens[alvo]!;
       refazer(alvo, semQtd ? { ...antigo, alimento: novo.alimento } : { ...antigo, ...novo });
+      const agora = itens[alvo]!;
+      // "diga o nome certo": o que ela corrigiu vira o apelido do que ela tinha dito ("leite" → "desnatado")
+      if (agora.ok && agora.certeza && chaveBusca(antigo.alimento) !== chaveBusca(novo.alimento) && !(perguntado.ok && perguntado.taco.id === agora.taco.id && perguntado.certeza)) aprendeu.push({ chave: chaveBusca(antigo.alimento), id: agora.taco.id });
       mudou = true;
       continue;
     }
@@ -186,7 +198,7 @@ export function responderPendente(texto: string, pend: RefeicaoPendente): PassoP
       if (q) { refazer(falta, { ...antigo, quantidade: q.quantidade, unidade: q.unidade }); mudou = true; }
     }
   }
-  return mudou ? { tipo: 'atualizado', itens } : { tipo: 'nada' };
+  return mudou ? { tipo: 'atualizado', itens, ...(aprendeu.length ? { aprendeu } : {}) } : { tipo: 'nada' };
 }
 
 const unidadeOuNumero = (s: string) => new RegExp(`^\\s*${QTD}\\b`, 'i').test(sa(s)) || unidadeConhecida(sa(s).trim());

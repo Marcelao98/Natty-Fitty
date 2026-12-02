@@ -185,11 +185,12 @@ falas e as ações. O `Armazem` é uma interface, e cada plataforma tem a sua.
 
 - **TACO**: Tabela Brasileira de Composição de Alimentos, 4ª ed. rev. e ampl., NEPA/UNICAMP, 2011.
   *"É permitida a reprodução total ou parcial do material, desde que seja citada a fonte."*
+- **USDA FoodData Central** (SR Legacy, domínio público CC0): só para o que a TACO não tem (leite de vaca, pão de forma branco, macarrão cozido…). A resposta marca "≈ USDA".
 - **IBGE**: Pesquisa de Orçamentos Familiares 2008-2009, Tabela de medidas referidas para os alimentos
   consumidos no Brasil, 2011. Uso não comercial, com citação da fonte.
 
-Para regenerar a base a partir dos arquivos oficiais (em `data/fontes/`, fora do git):
-`node scripts/gerar-alimentos.mjs`.
+Para regenerar a base a partir dos arquivos oficiais (em `data/fontes/`, fora do git): `pnpm alimentos:gerar` e
+`pnpm alimentos:complementos`. Fontes, licenças, hashes e o que NÃO usamos (TBCA) estão em [`docs/FONTES.md`](docs/FONTES.md).
 
 ## ✦ Privacidade
 

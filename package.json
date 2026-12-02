@@ -7,6 +7,8 @@
     "build": "pnpm -r build",
     "test": "pnpm --filter @natty-fit/core test",
     "typecheck": "pnpm -r typecheck",
+    "alimentos:gerar": "node scripts/gerar-alimentos.mjs",
+    "alimentos:complementos": "node scripts/gerar-complementos.mjs",
     "app": "pnpm --filter natty-fit app",
     "app:build": "pnpm --filter natty-fit app:build"
   },

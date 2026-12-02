@@ -73,14 +73,16 @@ describe('ferramentas de leitura', () => {
   it('buscar_alimento lista candidatos com id, macros e medidas, marcando o que é outro produto', () => {
     const t = executarFerramenta({ nome: 'buscar_alimento', args: { consulta: 'pão de forma' } }, ctx());
     expect(t).toMatch(/id \d+ · Pão, trigo, forma, integral · [\d.]+ kcal\/100 g · P [\d.]+ C [\d.]+ G [\d.]+ g/);
-    expect(t).toMatch(/Pão, trigo, forma, integral[^\n]*← o que o app escolheria sozinho/);
-    expect(t).toMatch(/Pão, aveia, forma/);
+    expect(t).toMatch(/id 1004 · Pão, de forma, branco · 266 kcal\/100 g[^\n]*← o que o app escolheria sozinho/);
+    expect(t).toMatch(/Pão, trigo, forma, integral/);
     expect(t).toMatch(/medidas: .*fatia/);
   });
-  it('buscar_alimento diz a verdade quando não há (leite de vaca não está na base)', () => {
+  it('buscar_alimento mostra de onde vem cada número e marca os produtos diferentes', () => {
     const t = executarFerramenta({ nome: 'buscar_alimento', args: { consulta: 'leite' } }, ctx());
+    expect(t).toMatch(/id 1001 · Leite, de vaca, integral, líquido · 61 kcal\/100 g[^\n]*← o que o app escolheria sozinho/);
+    expect(t).toMatch(/id 1003 · Leite, de vaca, desnatado, líquido/);
     expect(t).toMatch(/Leite, de cabra[^\n]*\(outro produto/);
-    expect(t).toMatch(/NÃO teria escolhido nenhum sozinho/);
+    expect(t).toMatch(/fonte USDA/); // os complementos dizem que não são da TACO
     expect(executarFerramenta({ nome: 'buscar_alimento', args: { consulta: 'xyzzy' } }, ctx())).toMatch(/Nada parecido/);
   });
   it('ver_dia mostra macros, lançamentos numerados e treino', () => {
