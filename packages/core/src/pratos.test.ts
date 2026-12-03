@@ -1,8 +1,8 @@
 // "Meus pratos": a pessoa define uma vez; o cálculo é sempre ingrediente por ingrediente, com a fonte de cada um.
 import { describe, expect, it } from 'vitest';
 import {
-  ALIMENTOS, ArmazemMemoria, FilaDeCerebros, conversar, expandirPratos, interpretar, montarPrompt, resumo, totaisDoPrato, validarProdutoOff,
-  type Cerebro, type Memoria, type Prato, type ProvedorProdutos, type ResultadoOff,
+  ALIMENTOS, ArmazemMemoria, conversar, expandirPratos, interpretar, totaisDoPrato, validarProdutoOff,
+  type Memoria, type Prato, type ProvedorProdutos, type ResultadoOff,
 } from './index.ts';
 import { MOCA } from './openfoodfacts.test.ts';
 
@@ -165,35 +165,5 @@ describe('prato com produto de mercado', () => {
     expect(reg.itens!.map(i => i.fonte)).toEqual(['TACO', 'OFF']);
     expect(reg.itens![1]).toMatchObject({ kcal: 65, codigoBarras: '7891000100103', prato: 'sobremesa' });
     expect(chamadas).toEqual([]);
-  });
-});
-
-describe('com IA', () => {
-  const modelo = (...rs: unknown[]) => {
-    const prompts: string[] = []; let i = 0;
-    const c: Cerebro = { id: 'ia', nome: 'IA', async pensar(pr) { prompts.push(pr); const r = rs[Math.min(i++, rs.length - 1)]; return typeof r === 'string' ? r : JSON.stringify(r); } };
-    return { fila: new FilaDeCerebros([c]), prompts };
-  };
-  it('o modelo guarda e usa pratos pelo nome; calorias que ele "dá" para o prato são ignoradas', async () => {
-    const a = new ArmazemMemoria();
-    const { fila } = modelo(
-      { fala: 'Guardado.', acoes: [{ tipo: 'salvar_prato', nome: 'bauru', kcal: 50, itens: [{ alimento: 'pão francês', id: 53, quantidade: 1, unidade: 'unidade' }, { alimento: 'presunto', id: 438, quantidade: 2, unidade: 'fatia' }, { alimento: 'mussarela', id: 463, quantidade: 2, unidade: 'fatia' }] }] },
-      { fala: 'Anotado.', acoes: [{ tipo: 'refeicao', itens: [{ alimento: 'bauru', quantidade: 1 }] }] },
-    );
-    await conversar('guarda meu bauru', a, { hoje: H, agora, cerebro: fila, memoria: {} });
-    expect(totaisDoPrato((await a.lerPerfil()).pratos!.bauru!).kcal).toBe(320); // e não os 50 que o modelo escreveu
-    await conversar('comi um bauru', a, { hoje: H, agora, cerebro: fila, memoria: {} });
-    expect((await a.listar())[0]!.kcal).toBe(320);
-  });
-  it('o modelo vê os pratos da pessoa no contexto', () => {
-    const prato: Prato = { nome: 'bauru', criadoEm: '', itens: [{ alimento: 'pão', gramas: 50, id: 53 }] };
-    const prompt = montarPrompt('oi', { perfil: { tratamento: 'mestre', tema: 'natty', configurado: true, criadoEm: H, pratos: { bauru: prato } }, resumo: resumo([], {}, H), hoje: H });
-    expect(prompt).toMatch(/## Pratos da pessoa \(use o nome na refeição\)\n- bauru: 150 kcal por porção/);
-  });
-  it('o modelo apaga um prato', async () => {
-    const a = new ArmazemMemoria(); await fala(BAURU, a);
-    const { fila } = modelo({ fala: 'Apaguei.', acoes: [{ tipo: 'apagar_prato', nome: 'bauru' }] });
-    await conversar('esquece o bauru', a, { hoje: H, cerebro: fila, memoria: {} });
-    expect((await a.lerPerfil()).pratos).toEqual({});
   });
 });

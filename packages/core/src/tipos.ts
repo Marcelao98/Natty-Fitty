@@ -45,6 +45,8 @@ export interface ItemConsumido {
   codigoBarras?: string;
   /** se veio de um prato da pessoa ("bauru"), o nome dele */
   prato?: string;
+  /** a quantidade é um chute honesto ("2 espetinhos e meio"), não uma pesagem */
+  estimado?: true;
   /** id do alimento na base (TACO 1–599; complementos USDA 1001+). O nome do campo é antigo: vale para as duas. */
   tacoId?: number;
   refeicao?: Refeicao;
@@ -111,6 +113,11 @@ export interface Perfil {
    * Servem para a Natty não perguntar duas vezes a mesma coisa.
    */
   apelidos?: Record<string, number>;
+  /**
+   * O que a Natty (o modelo) lembra da pessoa, em frases curtas: "leite = desnatado", "espetinho de churrasco ~80 g".
+   * Só vale o que a pessoa disse. Números de caloria NUNCA ficam aqui: caloria sempre sai da fonte, pelo id.
+   */
+  memoria?: string[];
   /** Pratos que a pessoa definiu (chave = nome normalizado). */
   pratos?: Record<string, Prato>;
   /** Produtos de mercado que a PESSOA confirmou (código de barras → retrato dos valores). */

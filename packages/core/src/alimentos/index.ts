@@ -262,6 +262,8 @@ export interface ItemPedido {
   codigo?: string;
   /** (interno) veio da expansão de um prato da pessoa */
   prato?: string;
+  /** (interno) a quantidade é uma estimativa */
+  estimado?: boolean;
   /** (interno) o produto já validado, preenchido pelo app depois de consultar o Open Food Facts ou ler o perfil */
   produto?: ProdutoOff;
   /** (interno) a pessoa já confirmou este produto antes (está no perfil) */

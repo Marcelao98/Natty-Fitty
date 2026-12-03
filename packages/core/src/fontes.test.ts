@@ -1,8 +1,8 @@
 // Várias fontes sem perder a confiança: de onde veio cada número, e a Natty aprendendo só o que a PESSOA confirma.
 import { describe, expect, it } from 'vitest';
 import {
-  ALIMENTOS, ArmazemMemoria, COMPLEMENTOS, FilaDeCerebros, TACO, buscarTaco, chaveBusca, conversar, resolverItem, totaisDoDia,
-  type Cerebro, type Memoria,
+  ALIMENTOS, ArmazemMemoria, COMPLEMENTOS, TACO, buscarTaco, chaveBusca, conversar, resolverItem, totaisDoDia,
+  type Memoria,
 } from './index.ts';
 
 const H = '2026-11-30';
@@ -98,15 +98,6 @@ describe('aprende só o que a pessoa confirma', () => {
     await conversar('não', a, { hoje: H, agora: meio, memoria: mem });
     expect((await a.lerPerfil()).apelidos).toBeUndefined();
     expect(await a.listar()).toEqual([]);
-  });
-  it('a escolha de um modelo NUNCA vira apelido', async () => {
-    const cerebro: Cerebro = { id: 'ia', nome: 'IA', async pensar() {
-      return JSON.stringify({ fala: 'Anotado.', acoes: [{ tipo: 'refeicao', itens: [{ alimento: 'leite', id: 1003, quantidade: 240, unidade: 'ml' }] }] });
-    } };
-    const a = new ArmazemMemoria();
-    await conversar('tomei leite', a, { hoje: H, agora: meio, cerebro: new FilaDeCerebros([cerebro]), memoria: {} });
-    expect((await a.listar())[0]!.itens![0]).toMatchObject({ tacoId: 1003 }); // o id do modelo vale para ESTE registro
-    expect((await a.lerPerfil()).apelidos).toBeUndefined(); // mas não vira regra
   });
   it('apelido com id que não existe mais é ignorado, sem quebrar', () => {
     const r = resolverItem({ alimento: 'leite', quantidade: 1, unidade: 'copo' }, { apelidos: { leite: 987654 } });

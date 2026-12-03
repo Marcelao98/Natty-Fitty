@@ -47,21 +47,25 @@ gravados na hora), `medida?`, `fonte`, `tacoId?`, `refeicao?`.
 - Armazenamento: SQLite no desktop (`armazem-sql.ts`: tabela `registro` com itens em JSON, `perfil`, `meta` com a versão
   do esquema; migrações só acrescentam); `localStorage` no navegador. Backup em JSON (`Pacote`).
 
-## Cérebro (IA)
+## Cérebro (IA): um agente com ferramentas
 
-`Cerebro` recebe um texto e devolve um texto. `FilaDeCerebros` tenta um por um (Claude Code, Codex, OpenCode via Benjamim)
-e põe quem falhou de castigo.
+`Cerebro` recebe um texto e devolve um texto. `FilaDeCerebros` (`pensarCom`) tenta um por um (Claude Code, Codex, OpenCode via Benjamim),
+põe quem falha de castigo e também descarta resposta que não segue o protocolo.
 
-Com IA ligada, **as regras de leitura não interpretam a frase**: só ficam com a segurança (saúde/cuidado) e o `backup`.
-O modelo responde `{ "fala", "acoes" }` ou, para consultar antes, `{ "ferramentas": [...] }`.
+**Com IA ligada, nenhuma regra de leitura interpreta a frase.** Só passam antes do modelo a segurança (saúde/cuidado) e o `backup`.
+O resto vai para `rodarAgente` (`agente.ts`): a cada rodada o modelo responde UM JSON, `{"ferramentas":[...]}` (o app executa na ordem e
+devolve o resultado real) ou `{"fala":"..."}` (termina). Até 8 rodadas por mensagem.
 
-- **Ferramentas de leitura** (`ferramentas.ts`, por texto, sem MCP): `buscar_alimento`, `ver_dia`, `ver_historico`. Até 4
-  rodadas; nunca gravam.
-- **Ações** (o app valida e executa): `peso`, `refeicao` (itens com `id` opcional da TACO e `refeicao` opcional), `kcal`
-  (só se a pessoa disse o número), `treino`, `remover`.
-- O código é o único que calcula (TACO + IBGE) e grava. Travas: calorias só com número dito (gramas/kg/ml não contam),
-  peso absurdo recusado, `id` conferido, consulta e resposta final nunca misturam escrita.
-- Sem IA (ou se todos os agentes falharem), as regras (`parser.ts`, `refeicao.ts`) continuam como plano B.
+- **Consulta**: `buscar_alimento`, `buscar_produto`, `ver_dia`, `ver_historico`.
+- **Escrita**: `registrar_refeicao` (itens com `id`/`codigo`/`prato` + `gramas`, `estimado`), `registrar_peso`, `registrar_calorias`,
+  `registrar_treino`, `remover`, `salvar_prato`, `apagar_prato`, `lembrar`, `esquecer`.
+- **O código garante**, para qualquer modelo: caloria e macros só pelo id (nunca número escrito pelo modelo); `registrar_calorias` só com número
+  dito pela pessoa; peso fora da média e produto de mercado exigem confirmação REAL (`Memoria.turno`/`confirmar`: uma mensagem nova da pessoa entre
+  a pergunta e a confirmação); a memória não guarda caloria; resultados de ferramenta e nomes de produto são dados; o **recibo** é impresso pelo app.
+- **Contexto por turno** (`montarPromptAgente`): memória do modelo (`Perfil.memoria`), alimentos mais comuns com id e porção usual, pratos,
+  14 dias, treino, macros de hoje, lançamentos numerados, 24 mensagens e o resultado das ferramentas desta rodada.
+- **Falhas**: sem resposta antes de gravar → as regras entram como plano B; depois de gravar → o que foi gravado fica e o app avisa.
+- As regras (`parser.ts`, `refeicao.ts`, apelidos, pendência) são o plano B sem IA e estão congeladas.
 
 ## Fontes, confiança e pratos
 

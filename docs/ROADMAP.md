@@ -79,22 +79,27 @@ Pronto quando: dados antigos abrem sem aviso e a soma dos itens bate com o total
 - ⚠️ **Não verificado em janela real:** o Rust compila (`cargo check`) e o SQL é testado com `node:sqlite`, mas ainda
   ninguém abriu o app de desktop com o plugin. Rodar `pnpm app` e conferir que os dados antigos aparecem.
 
-## Fase 2 — Cérebro esperto ✅ (código e testes; falta testar com um agente de verdade)
-Pronto quando: a régua com IA sobe de acerto e a Natty pergunta menos à toa.
-- ✅ Prompt sem as travas que emburreciam o modelo: saiu "NÃO use ferramentas" e o limite de 5 frases. Entrou conversa
-  livre, treino sem pedir série, "não pergunte o que dá pra deduzir". Contexto maior: 30 dias (era 14) e 12 mensagens (era 6),
-  mais macros de hoje e constância de treino.
-- ✅ **Ferramentas de consulta por texto** (sem depender de MCP nem do Benjamim): o modelo responde `{"ferramentas":[...]}`,
-  o app executa e devolve, até 4 rodadas: `buscar_alimento` (id, kcal, macros e medidas; marca o que o app escolheria
-  sozinho), `ver_dia` e `ver_historico`. Só leem.
-- ✅ O modelo escolhe o alimento pelo **`id` da TACO** (o app confere que existe): resolve "leite", "pão de forma" etc.
-- ✅ Ações novas do modelo: `treino` e `refeicao` com o rótulo da refeição.
-- ✅ Gravar continua só pelas ações validadas: calorias de comida só da TACO, `kcal` só se a pessoa disse o número
-  (gramas/kg/ml não contam), peso absurdo recusado, consulta nunca grava, modelo que não para de consultar cai nas regras.
-- ✅ Sem IA o app continua funcionando pelas regras (plano B).
-- ⚠️ **Não verificado com agente real:** os testes usam um modelo de mentira que segue o protocolo. Falta testar com
-  Claude Code/Codex pelo Benjamim e ajustar o prompt com frases reais. Se o Benjamim aceitar MCP, as ferramentas viram
-  MCP sem mudar o núcleo.
+## Fase 2 — Cérebro esperto: um AGENTE de verdade ✅ (código e testes; falta rodar com um agente real)
+Reescrita em 03/12/2026, depois que a conversa real mostrou o defeito de desenho: o modelo entendia ("2,5 espetinhos ≈ 200 g de alcatra"),
+mas o código **refazia a escolha por busca de texto** ("alcatra assada" → Sardinha), regras **interceptavam** a resposta da pessoa
+(":D MOÇA NÉ NATTY" virou nome de alimento) e a fala dizia "registrei" antes de registrar. Remendar a busca alimento por alimento só piora.
+- ✅ **Sem regra de leitura com IA ligada.** Só passam antes do modelo: segurança (saúde/cuidado) e o comando de backup.
+- ✅ **Laço de ferramentas** (`agente.ts`): o modelo responde `{"ferramentas":[...]}` ou `{"fala":"..."}`, até 8 rodadas por mensagem.
+  Consulta: `buscar_alimento`, `buscar_produto`, `ver_dia`, `ver_historico`. Escrita: `registrar_refeicao`, `registrar_peso`,
+  `registrar_calorias`, `registrar_treino`, `remover`, `salvar_prato`, `apagar_prato`, `lembrar`, `esquecer`.
+- ✅ **Escrever devolve o resultado real** ("REGISTRADO: ... / RECUSADO: ..."), então o modelo se corrige sozinho e a fala vem depois.
+- ✅ **O modelo escolhe pelo `id`** e converte medidas em gramas (marca `estimado`); o app calcula caloria e macros pela fonte e imprime o
+  **recibo** (itens, fontes, "estimativa", totais). Sem parser de unidade nem busca fuzzy no caminho.
+- ✅ **Contexto rico por turno**: o que ele lembra de você (`lembrar`), seus alimentos mais comuns com id e porção usual (muitas vezes
+  nem precisa buscar), seus pratos, 14 dias, treino, macros de hoje, o que já foi registrado e 24 mensagens de conversa.
+- ✅ **Sem estado de "pendência"**: a conversa é o histórico; resposta normal da pessoa vai pro modelo.
+- ✅ **Travas que valem pra qualquer modelo**: caloria só pelo `id`; `registrar_calorias` só com número dito pela pessoa (gramas/kg/ml
+  não contam); peso fora da média e produto de mercado só gravam depois de uma **mensagem nova** da pessoa; memória nunca guarda
+  caloria; texto de produto é dado, não instrução; cancelar interrompe sem gravar.
+- ✅ **Se o modelo cair**: antes de gravar, as regras entram como plano B; no meio, o que já foi gravado fica e o app avisa que perdeu o fio.
+- ⚠️ **Não verificado com agente real**: os testes usam um roteiro que imita o modelo (inclusive a conversa de 02/12 como regressão).
+  Falta rodar com Claude Code/Codex e medir (ver `pnpm avalia`, quando existir).
+- Sem IA o app continua funcionando pelas regras (`parser.ts`, `refeicao.ts`): congeladas como plano B, sem novos remendos.
 
 ## Fase 2b — Fontes e confiança do cálculo ✅ (código e testes; falta uso real)
 Pedido do Marcelo: "o cálculo tem que ser bem confiável". Regra de ouro: **toda caloria tem fonte nomeada, a resposta diz qual, e
@@ -107,8 +112,7 @@ nenhuma fonte de comunidade escolhe alimento sozinha.** Detalhes de licença, ha
 - ✅ **Open Food Facts** por código de barras: dígito verificador, validação rígida (energia fecha com 4/4/9, nada impossível, texto
   sanitizado), confirmação da pessoa na 1ª vez e **retrato congelado** no perfil. Falha de rede, produto inexistente ou rótulo incoerente
   **nunca registram nada**. "1 lata" de produto de 2 L não vira 2 L calado.
-- ✅ **Aprende só o que a pessoa confirma**: "leite" pergunta uma vez (integral 61 × desnatado 34 kcal) e depois lembra. Escolha de modelo
-  nunca vira apelido.
+- ✅ **Aprende só o que a pessoa confirma** (sem IA: apelidos; com IA: `lembrar`): "leite" pergunta uma vez (integral 61 × desnatado 34 kcal).
 - ✅ **Meus pratos**: "salva meu bauru: 1 pão francês, 2 fatias de presunto e 2 de mussarela" → "comi um bauru". O prato é só uma lista de
   ingredientes com fonte; só é guardado com todos os ingredientes fechados; as calorias nunca são digitadas, sempre somadas.
 - ✅ **Qualidade da base testada**: ids/nomes únicos, calorias × macros (4/4/9), alimentos básicos resolvem pro item certo.

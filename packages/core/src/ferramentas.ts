@@ -7,11 +7,13 @@
  * pensar sem nunca ganhar o poder de gravar número por conta própria.
  */
 import { buscarTaco, fonteDe, medidasCaseiras } from './alimentos/index.ts';
-import { lancamentos, type ChamadaFerramenta } from './cerebro.ts';
+import { lancamentos } from './cerebro.ts';
 import { somarDias } from './datas.ts';
 import { NOME_REFEICAO, totaisDoDia } from './macros.ts';
 import { descreverProduto, type ProvedorProdutos } from './openfoodfacts.ts';
 import type { DataISO, ProdutoOff, Registro } from './tipos.ts';
+
+export interface ChamadaFerramenta { nome: string; args: Record<string, unknown> }
 
 export interface ContextoFerramentas {
   regs: Registro[]; hoje: DataISO;
@@ -104,6 +106,7 @@ export function executarFerramenta(ch: ChamadaFerramenta, c: ContextoFerramentas
     case 'buscar_alimento': return buscarAlimento(ch.args);
     case 'ver_dia': return verDia(ch.args, c);
     case 'ver_historico': return verHistorico(ch.args, c);
+    default: return `Ferramenta desconhecida: ${ch.nome}.`;
   }
 }
 

@@ -109,7 +109,13 @@ export function lerRefeicao(texto: string): ItemPedido[] {
 // ---------- pendências (conversa em mais de um turno) ----------
 export interface RefeicaoPendente { data: DataISO; itens: ItemResolvido[]; refeicao?: Refeicao }
 /** Estado da conversa entre turnos. O canal guarda este objeto (memória curta). */
-export interface Memoria { pendente?: RefeicaoPendente }
+export interface Memoria {
+  pendente?: RefeicaoPendente;
+  /** (modo IA) contador de mensagens da pessoa: confirmar algo exige uma mensagem NOVA da pessoa entre o pedido e a confirmação */
+  turno?: number;
+  /** (modo IA) o que já foi perguntado à pessoa e em que turno (produto de mercado, peso fora do comum) */
+  confirmar?: Record<string, number>;
+}
 
 export function resolverTodos(itens: ItemPedido[], confirmados = new Set<number>(), usarPorcao = false, apelidos?: Record<string, number>): ItemResolvido[] {
   return itens.map((p, i) => resolverItem(p, { usarPorcao, confirmado: confirmados.has(i), apelidos }));
@@ -118,7 +124,7 @@ export function resolverTodos(itens: ItemPedido[], confirmados = new Set<number>
 export const completa = (itens: ItemResolvido[]) => itens.every(i => i.ok && i.certeza);
 
 const linhaItem = (i: Extract<ItemResolvido, { ok: true }>) =>
-  `• ${i.taco.nome}: ${f(i.gramas, 0)} g${i.medida !== 'g' && i.medida !== 'ml' ? ` (${f(i.pedido.quantidade ?? 1, Number.isInteger(i.pedido.quantidade ?? 1) ? 0 : 1)} × ${i.medida.toLowerCase()})` : ''} = **${i.kcal} kcal**${fonteDe(i.taco) === 'USDA' ? ' · ≈ USDA' : fonteDe(i.taco) === 'OFF' ? ' · rótulo (OFF)' : ''}${i.porcaoPadrao ? ' · porção padrão' : ''}`;
+  `• ${i.taco.nome}: ${f(i.gramas, 0)} g${i.medida !== 'g' && i.medida !== 'ml' ? ` (${f(i.pedido.quantidade ?? 1, Number.isInteger(i.pedido.quantidade ?? 1) ? 0 : 1)} × ${i.medida.toLowerCase()})` : ''} = **${i.kcal} kcal**${i.pedido.estimado ? ' · estimativa' : ''}${fonteDe(i.taco) === 'USDA' ? ' · ≈ USDA' : fonteDe(i.taco) === 'OFF' ? ' · rótulo (OFF)' : ''}${i.porcaoPadrao ? ' · porção padrão' : ''}`;
 
 /** Texto do resumo de uma refeição resolvida (com fonte). */
 export function descreverRefeicao(itens: ItemResolvido[]): string {

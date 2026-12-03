@@ -92,15 +92,18 @@ flowchart LR
     N -->|resposta com a conta e a fonte| V
 ```
 
-O princípio: **o modelo decide, o código executa.**
+O princípio: **o modelo entende e age; o código confere e calcula.**
 
-- A IA devolve um JSON com a **fala** e as **ações** (`refeicao`, `peso`, `kcal`, `treino`, `remover`). Antes de responder ela pode **consultar** o app (`buscar_alimento`, `ver_dia`, `ver_historico`), só leitura, até 4 rodadas, e escolhe o alimento pelo `id` da TACO.
-- O app **valida** cada ação, **calcula** pela tabela e **grava**. Calorias de comida nunca saem da IA.
-  Se ela tentar lançar um número que você não disse, o app recusa e avisa.
-- Se um agente falhar (limite de uso, sem login, offline), a fila passa para o próximo. Se nenhum
-  responder, a Natty volta às regras e avisa.
-- Comandos curtos e exatos ("peso 74,5", "1800 kcal") e os temas de segurança ficam com regras fixas,
-  que respondem na hora, sem IA.
+- Com IA ligada **nenhuma regra interpreta a sua frase**. O modelo lê a conversa inteira (inclusive gírias, emojis, respostas a uma
+  pergunta dela) e age por **ferramentas**: consulta (`buscar_alimento`, `ver_dia`...) e escreve (`registrar_refeicao`, `registrar_peso`,
+  `registrar_treino`, `remover`, `salvar_prato`, `lembrar`...). Cada ferramenta devolve o **resultado real**, e só então ele fala:
+  a Natty não diz que registrou o que não registrou, e conserta o próprio rumo sem te incomodar.
+- Quem escolhe o alimento é o modelo, pelo **`id`** da tabela; converte "2 espetinhos e meio" em gramas (e diz que é estimativa).
+  **A caloria nunca sai do modelo**: o app calcula pelo `id` e pelas gramas, com a fonte, e imprime o recibo.
+- O app só exige o que dá confiança: o número de calorias tem que ter sido **dito por você**, peso absurdo e produto de mercado pedem
+  **confirmação de verdade** (uma mensagem nova sua; o modelo não se auto-confirma), e saúde/cuidado têm resposta fixa antes do modelo.
+- Se um agente falhar (limite de uso, sem login, offline), a fila passa para o próximo. Se nenhum responder, a Natty volta às **regras**
+  (o plano B sem IA) e avisa.
 
 Ligar a IA é um interruptor nas boas-vindas ou em **Ajustes → IA da Natty**. Você escolhe o agente e o
 modelo direto no chat.

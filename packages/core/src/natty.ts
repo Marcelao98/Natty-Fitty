@@ -7,9 +7,10 @@ import { deISO, hoje as hojeISO } from './datas.ts';
 import { aplicar, falas, type Sorteio } from './falas.ts';
 import { formatar as f } from './numeros.ts';
 import { interpretar, type Intencao } from './parser.ts';
-import { lancamentos, montarPrompt, type FilaDeCerebros, type MensagemChat } from './cerebro.ts';
-import { executarFerramentasAsync } from './ferramentas.ts';
+import { lancamentos, type FilaDeCerebros, type MensagemChat } from './cerebro.ts';
+import { rodarAgente } from './agente.ts';
 import { gtinValido, type ProvedorProdutos } from './openfoodfacts.ts';
+import { paraItemConsumido } from './registro-item.ts';
 import { MAX_ITENS_PRATO, MAX_PRATOS, chavePrato, descreverPrato, expandirPratos, montarPrato, problemaNoNome } from './pratos.ts';
 import { fonteDe } from './alimentos/index.ts';
 import { completa, descreverRefeicao, perguntarPendencias, resolverTodos, responderPendente, type Memoria } from './refeicao.ts';
@@ -45,38 +46,12 @@ export interface OpcoesConversa {
 }
 
 /**
- * Com IA ligada, as regras de leitura NÃO interpretam a frase: a IA conduz tudo (peso, calorias, refeições).
- * Só ficam com as regras o que é segurança (saúde/cuidado) e o comando do app (backup). As travas de número
- * (calorias que a pessoa não disse, peso absurdo) valem sempre, para qualquer cérebro.
+ * Com IA ligada, as regras de leitura NÃO interpretam a frase: o agente (agente.ts) conduz tudo. Só ficam com as regras
+ * o que é segurança (saúde/cuidado) e o comando do app (backup).
  */
 const SO_REGRAS = new Set<Intencao['tipo']>(['backup', 'medico', 'cuidado']);
-/** Quantas vezes o modelo pode consultar o app antes de responder. */
-const MAX_RODADAS = 4;
 
-/**
- * Números que a pessoa pode ter dado como CALORIAS. Fora: o que vem com unidade de massa/volume/idade
- * ("130 g", "2 kg", "500 ml", "30 anos"), que não são calorias e deixavam um número inventado passar.
- */
-export function numerosDeCalorias(texto: string): Set<number> {
-  const ok = new Set<number>();
-  for (const m of texto.matchAll(/\d[\d.,]*/g)) {
-    const depois = texto.slice((m.index ?? 0) + m[0].length);
-    if (/^\s*(?:g|gr|grs|gramas?|kg|kgs|quilos?|kilos?|mg|ml|l|litros?|%|cm|m|anos?|min|minutos?|h|horas?|x)\b/i.test(depois)) continue;
-    const n = Number(m[0].replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
-    if (Number.isFinite(n)) ok.add(Math.round(n));
-  }
-  return ok;
-}
 
-/** Texto para a IA sobre o que a TACO respondeu. */
-function textoConsulta(itens: ItemResolvido[]): string {
-  return itens.map(i => {
-    const q = `${i.pedido.quantidade ?? ''} ${i.pedido.unidade ?? ''} ${i.pedido.alimento}`.replace(/\s+/g, ' ').trim();
-    if (i.ok) return `- ${q}: ${i.taco.nome} — ${i.gramas} g = ${i.kcal} kcal${i.prot != null ? `, proteína ${i.prot} g` : ''}${i.certeza ? '' : ' (item aproximado, confirme com a pessoa)'}${i.porcaoPadrao ? ' (porção padrão IBGE)' : ''}. Por 100 g: ${Math.round(i.taco.kcal)} kcal.`;
-    if (i.taco) return `- ${q}: ${i.taco.nome} — por 100 g: ${Math.round(i.taco.kcal)} kcal${i.taco.prot != null ? `, proteína ${i.taco.prot} g` : ''}. ${i.motivo === 'so_cru' ? 'Só existe cru na TACO.' : i.motivo === 'so_po' ? 'Só existe em pó na TACO.' : 'Sem quantidade/medida para calcular a porção.'}`;
-    return `- ${q}: não está na TACO.`;
-  }).join('\n');
-}
 const CONVERSA_SOLTA = new Set<Intencao['tipo']>(['desconhecido', 'saudacao', 'agradecimento']);
 
 const dataCurta = (d: DataISO) => deISO(d).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
@@ -134,16 +109,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
     const r = doDia(data);
     const total = certos.reduce((a, i) => a + i.kcal, 0);
     r.kcal = (r.kcal ?? 0) + total;
-    r.itens = [...(r.itens ?? []), ...certos.map(i => ({
-      nome: i.taco.nome, gramas: i.gramas, kcal: i.kcal,
-      ...(fonteDe(i.taco) === 'OFF' ? { codigoBarras: i.taco.codigo } : { tacoId: i.taco.id }),
-      ...(i.prot != null ? { proteina: i.prot } : {}), ...(i.carb != null ? { carb: i.carb } : {}),
-      ...(i.gord != null ? { gord: i.gord } : {}), ...(i.fibra != null ? { fibra: i.fibra } : {}),
-      ...(qual ? { refeicao: qual } : {}),
-      ...(i.pedido.prato ? { prato: i.pedido.prato } : {}),
-      medida: i.medida === 'g' || i.medida === 'ml' ? `${i.gramas} ${i.medida}` : `${f(i.pedido.quantidade ?? 1, Number.isInteger(i.pedido.quantidade ?? 1) ? 0 : 1)} × ${i.medida.toLowerCase()}`,
-      fonte: fonteDe(i.taco),
-    }))];
+    r.itens = [...(r.itens ?? []), ...certos.map(i => paraItemConsumido(i, qual))];
     const resumoNota = certos.map(i => `${i.taco.nome.split(',')[0]} ${i.gramas}g (${i.kcal})`).join('; ');
     r.nota = r.nota ? `${r.nota}; ${resumoNota}` : resumoNota;
     // Produto de mercado confirmado (está entre os "certos"): guarda o retrato dos valores no perfil, que nunca mais muda.
@@ -162,7 +128,7 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
   };
 
   // Resposta a uma refeição pendente ("4 colheres", "sim", "porção", "não")
-  if (mem?.pendente && intencoes.every(i => CONVERSA_SOLTA.has(i.tipo))) {
+  if (!opcoes.cerebro && mem?.pendente && intencoes.every(i => CONVERSA_SOLTA.has(i.tipo))) {
     const passo = responderPendente(texto, mem.pendente, perfil.apelidos);
     if (passo.tipo === 'cancelado') { delete mem.pendente; msgs.push('Tudo bem, {t}. Descartei essa refeição.'); intencoes = []; }
     else if (passo.tipo === 'atualizado') {
@@ -174,58 +140,25 @@ export async function conversar(texto: string, armazem: Armazem, opcoes: OpcoesC
     }
   }
 
-  // Com IA ligada, ela conduz a conversa; as regras ficam com os comandos exatos e a segurança.
+  // Com IA ligada, o AGENTE conduz tudo (ver agente.ts): nenhuma regra de leitura interpreta a frase. Só a segurança
+  // (saúde/cuidado) e o comando de backup passam antes, porque são respostas fixas e não dependem de entender a conversa.
+  // Se o agente nem conseguir começar (sem cota, offline...), as regras entram como plano B.
   const dasRegras = (i: Intencao) => SO_REGRAS.has(i.tipo);
-  if (opcoes.cerebro && intencoes.length && !intencoes.some(dasRegras)) {
-    try {
-      const resumoAgora = calcResumo(regs, perfil, hoje);
-      const pendente = mem?.pendente ? `Data ${mem.pendente.data}.\n${perguntarPendencias(mem.pendente.itens)}` : undefined;
-      const base = { perfil, resumo: resumoAgora, hoje, historico: opcoes.historico, pendente, registroHoje: regs.find(x => x.data === hoje) };
-      let r = await opcoes.cerebro.pensar(montarPrompt(texto, base), hoje, opcoes.sinal);
-      pulados = r.pulados.map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro }));
-      // Consultas de LEITURA antes da resposta final (buscar_alimento, ver_dia, ver_historico e o antigo "consultar").
-      // O app executa, devolve no prompt seguinte e o modelo decide. Até MAX_RODADAS; elas nunca gravam nada.
-      let consultas = '';
-      for (let rodada = 0; rodada < MAX_RODADAS; rodada++) {
-        const chamadas = r.resposta.ferramentas ?? [];
-        const antigas = r.resposta.acoes.flatMap(a => (a.tipo === 'consultar' ? a.itens : []));
-        if (!chamadas.length && !antigas.length) break;
-        const partes: string[] = [];
-        if (chamadas.length) partes.push(await executarFerramentasAsync(chamadas, { regs, hoje, produtos: ofAtivo, snapshots: perfil.produtos }));
-        if (antigas.length) partes.push(textoConsulta(antigas.map(i => resolverItem(i, { usarPorcao: true, apelidos: perfil.apelidos }))));
-        consultas += (consultas ? '\n\n' : '') + partes.join('\n\n');
-        const prox = await opcoes.cerebro.pensar(montarPrompt(texto, { ...base, consulta: consultas }), hoje, opcoes.sinal);
-        pulados.push(...prox.pulados.map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro })));
-        r = prox;
-      }
-      // Ainda pedindo consulta depois das rodadas: não dá para confiar numa resposta sem ações. Cai nas regras.
-      if (r.resposta.ferramentas?.length) throw new Error('o modelo não chegou a uma resposta');
-      usado = { id: r.cerebro.id, nome: r.cerebro.nome };
-      // Calorias só entram se o NÚMERO foi dito pela pessoa; comida vira itens para a base de alimentos.
-      const numerosDitos = numerosDeCalorias(texto);
-      const novas = r.resposta.acoes.flatMap((a): Intencao[] => {
-        if (a.tipo === 'peso') return [{ tipo: 'peso', kg: a.kg, data: a.data ?? hoje }];
-        if (a.tipo === 'refeicao') return a.itens.length ? [{ tipo: 'refeicao', itens: a.itens, data: a.data ?? hoje, ...(a.refeicao ? { refeicao: a.refeicao } : {}) }] : [];
-        if (a.tipo === 'salvar_prato') return [{ tipo: 'salvar_prato', nome: a.nome, itens: a.itens }];
-        if (a.tipo === 'apagar_prato') return [{ tipo: 'apagar_prato', nome: a.nome }];
-        if (a.tipo === 'treino') return [{ tipo: 'treino', data: a.data ?? hoje, ...(a.grupo ? { grupo: a.grupo } : {}) }];
-        if (a.tipo === 'remover') return [{ tipo: 'remover', numeros: a.numeros, data: hoje }];
-        if (a.tipo === 'kcal') {
-          if (numerosDitos.has(Math.round(a.kcal))) return [{ tipo: 'kcal', kcal: a.kcal, data: a.data ?? hoje, modo: a.modo ?? 'somar', descricao: a.descricao }];
-          ignoradas.push(`${Math.round(a.kcal)} kcal${a.descricao ? ` (${a.descricao})` : ''}`);
-        }
-        return [];
-      });
-      if (mem?.pendente && novas.some(n => n.tipo === 'refeicao')) delete mem.pendente; // a IA mandou a refeição completa
-      intencoes = novas;
-      msgs.push(r.resposta.fala);
-    } catch (e) {
-      pulados = ((e as { pulados?: { cerebro: { id: string; nome: string }; erro: string }[] }).pulados ?? [])
-        .map(p => ({ id: p.cerebro.id, nome: p.cerebro.nome, erro: p.erro }));
-      // Sem IA: as regras seguem do jeito delas.
-      if (intencoes.some(i => i.tipo === 'desconhecido')) msgs.push(falas.cerebroIndisponivel());
-      intencoes = intencoes.filter(i => i.tipo !== 'desconhecido');
+  if (opcoes.cerebro && !intencoes.some(dasRegras)) {
+    const s = await rodarAgente({
+      texto, armazem, perfil, regs, hoje, agora: opcoes.agora ?? new Date(), cerebro: opcoes.cerebro, mem,
+      produtos: opcoes.produtos, historico: opcoes.historico, sinal: opcoes.sinal,
+    });
+    pulados = s.pulados;
+    if (s.ok) {
+      return {
+        mensagens: [...s.recibos, aplicar(s.fala, perfil.tratamento)], intencoes: [],
+        acoes: s.alteradas.length ? [{ tipo: 'atualizou', datas: s.alteradas }] : [],
+        ...(s.usado ? { cerebro: s.usado } : {}), ...(s.pulados.length ? { pulados: s.pulados } : {}),
+      };
     }
+    if (intencoes.some(i => i.tipo === 'desconhecido')) msgs.push(falas.cerebroIndisponivel());
+    intencoes = intencoes.filter(i => i.tipo !== 'desconhecido');
   }
   const falaDoCerebro = usado != null;
   // Transparência: o que a IA pediu e o app recusou (número de calorias que a pessoa não disse).

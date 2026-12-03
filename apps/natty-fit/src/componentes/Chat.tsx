@@ -46,7 +46,7 @@ export function Chat({ aberto, fechar, pendente }: { aberto: boolean; fechar: ()
         if (a.tipo === 'backup') await backup();
         if (a.tipo === 'atualizou') await recarregar();
       }
-      historico.current = [...historico.current, { de: 'voce' as const, texto: t }, ...r.mensagens.map(x => ({ de: 'natty' as const, texto: x }))].slice(-12);
+      historico.current = [...historico.current, { de: 'voce' as const, texto: t }, ...r.mensagens.map(x => ({ de: 'natty' as const, texto: x }))].slice(-30);
       const novas: Msg[] = [];
       if (r.pulados?.length) {
         novas.push({ de: 'sistema', id: ++seq, txt: r.cerebro
