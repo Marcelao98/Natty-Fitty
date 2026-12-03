@@ -28,5 +28,6 @@
     "@vitejs/plugin-react": "^6.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
-  }
+  },
+  "license": "PolyForm-Noncommercial-1.0.0"
 }

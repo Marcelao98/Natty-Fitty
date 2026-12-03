@@ -3,6 +3,7 @@ name = "natty-fit"
 version = "0.1.0"
 description = "Natty Fit — a Natty cuidando do seu peso e das suas calorias"
 edition = "2021"
+license = "PolyForm-Noncommercial-1.0.0"
 
 [lib]
 name = "natty_fit_lib"

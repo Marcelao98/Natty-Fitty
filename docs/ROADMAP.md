@@ -159,3 +159,17 @@ dados** e plugar canais nela.
    num servidor remoto, avaliar chave de API em vez de login de agente.
 
 Depende da Fase 1 (SQLite): sem banco de verdade não há o que servir.
+
+## Fase 7 — Virar produto ⬜
+Licença do código: PolyForm Noncommercial desde 03/12/2026 ([NOTICE.md](../NOTICE.md)); o autor pode licenciar o uso comercial a quem quiser.
+Antes de cobrar de alguém, resolver:
+- ⬜ **Medidas do IBGE são só uso não comercial**: pedir autorização ao IBGE ou trocar por medidas próprias (a base de medidas é o maior bloqueio de dados).
+- ⬜ **IA com custo**: hoje o agente roda no login do Claude Code de quem usa. Num produto, o servidor chama a API com chave própria e cada
+  mensagem custa dinheiro; o preço tem que cobrir isso. Medir o custo por usuário com o `pnpm avalia`.
+- ⬜ **LGPD**: dado de saúde é sensível. Política de privacidade, consentimento, segurança, exclusão de conta.
+- ⬜ **Contas, sincronização e celular** (ou WhatsApp/Telegram): é a Fase 6.
+- ⬜ **Pagamento e licença comercial** para profissionais (personal/nutricionista acompanhando alunos): é o caminho com mais chance de pagar.
+- ⬜ **Validar antes**: lista de espera e 10 a 20 alunos usando de graça por duas semanas; medir uso diário e disposição a pagar.
+- ⬜ **Contribuições externas**: combinar CLA antes de aceitar a primeira.
+- ⬜ Revisão de um advogado (licenças, LGPD, regras do CFN). A Natty não prescreve dieta nem indica remédio, e continua assim.
+

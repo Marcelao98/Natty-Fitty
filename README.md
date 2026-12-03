@@ -14,7 +14,7 @@ Você escreve do seu jeito, ela entende, calcula pela tabela oficial de alimento
 ![Rust](https://img.shields.io/badge/Rust-desktop-000000?logo=rust&logoColor=white)
 ![Dados locais](https://img.shields.io/badge/dados-só_no_seu_aparelho-F2D58F)
 ![Calorias](https://img.shields.io/badge/calorias-TACO_%2B_IBGE-9FDCF5)
-![Licença MIT](https://img.shields.io/badge/licença-MIT-C9BDF2)
+![Licença PolyForm Noncommercial](https://img.shields.io/badge/licença-PolyForm_Noncommercial-C9BDF2)
 
 </div>
 
@@ -205,10 +205,13 @@ que **você** instalou e logou.
 
 ## ✦ Licença
 
-O código é [MIT](LICENSE): use, modifique e distribua à vontade. Duas exceções, detalhadas no [`LICENSE`](LICENSE):
+O código está sob a [PolyForm Noncommercial 1.0.0](LICENSE): você pode **ler, usar, modificar e compartilhar para fins não
+comerciais** (uso pessoal, estudo, pesquisa, hobby, escolas, ONGs). **Uso comercial** (vender, cobrar, usar num serviço pago ou numa
+empresa com fins lucrativos) precisa de uma licença à parte, dada pelo autor. Não é "código aberto" no sentido da OSI: é código com fonte
+disponível. O resumo em português, o histórico (antes era MIT), os dados de terceiros e a regra da personagem estão em [`NOTICE.md`](NOTICE.md).
 
-- **Dados de alimentos:** a TACO exige citação da fonte; as medidas do IBGE são só para **uso não comercial**.
-- **A Natty:** a personagem e a arte são do autor e não entram na licença MIT.
+- **Dados de alimentos:** cada fonte tem a sua regra. As medidas do IBGE são só para uso não comercial (veja o `NOTICE.md`).
+- **A Natty:** a personagem e a arte são do autor e não entram na licença do código.
 
 ---
 

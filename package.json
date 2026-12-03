@@ -18,5 +18,6 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "xlsx": "^0.18.5"
-  }
+  },
+  "license": "PolyForm-Noncommercial-1.0.0"
 }
