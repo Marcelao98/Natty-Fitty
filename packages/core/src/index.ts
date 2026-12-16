@@ -3,6 +3,7 @@ export * from './datas.ts';
 export * from './numeros.ts';
 export * from './calculos.ts';
 export * from './macros.ts';
+export * from './estatisticas.ts';
 export * from './migrar.ts';
 export * from './metas.ts';
 export * from './csv.ts';

@@ -63,6 +63,7 @@ natty  ▸ Registrado, mestre:
 | 🍱 **Meus pratos** | "salva meu bauru: 1 pão francês, 2 fatias de presunto e 2 de mussarela" e depois só "comi um bauru". As calorias são sempre a soma dos ingredientes, com a fonte de cada um. |
 | 🏷️ **Produtos de mercado** | Dê o código de barras ("comi 30 g do 7891000100103"): a Natty consulta o Open Food Facts, confere se os números fecham e pergunta se é esse antes de gravar. |
 | 📈 **Painel que explica** | Média de 7 dias, ritmo das últimas 4 semanas, projeção até a meta, gasto diário estimado, constância e um mapa dos dias registrados. |
+| 📊 **Estatísticas por período** | Na aba Dados: média de calorias, proteína por dia, fim de semana vs dias úteis e variação do peso, por semana, mês ou em todo o histórico. |
 | 🔒 **Seus dados são seus** | Tudo fica no seu aparelho. Exporta e importa CSV e backup quando quiser. |
 | 🛟 **Segura** | Não aceita metas extremas, não age como médica e acolhe quando o assunto é culpa ou sofrimento (CVV 188). |
 
